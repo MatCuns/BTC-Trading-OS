@@ -165,6 +165,20 @@ def test_intel_schema_deduplicates_and_preserves_audit(tmp_path):
         assert store.recent("structured_events", 1)[0]["id"] == "event"
         assert store.save("score_events", "test", stamp, {"shadow": True})
         assert not store.save("score_events", "test", stamp, {"shadow": False})
+        later = item.document.model_copy(
+            update={
+                "id": "event-republished",
+                "title": "Updated title",
+                "first_seen_at": stamp + timedelta(minutes=5),
+                "published_at": stamp,
+            }
+        )
+        store.add_documents([later])
+        revised = store.pending(stamp - timedelta(hours=1), 10)[0]
+        assert revised.id == later.id
+        assert revised.published_at == item.document.published_at
+        assert revised.novelty == "revision_or_repost"
+
     finally:
         store.close()
 

@@ -21,6 +21,8 @@ tables = {
 }
 for table in tables.values():
     Index(f"ix_{table.name}_timestamp", table.c.timestamp)
+raw = tables["raw_documents"]
+Index("ix_raw_documents_event_key", raw.c.payload["event_key"].astext, raw.c.timestamp)
 
 
 class IntelStore:
@@ -55,23 +57,45 @@ class IntelStore:
             return conn.scalar(stmt.returning(table.c.id)) is not None
 
     def add_documents(self, documents: list[Document]) -> None:
-        if documents:
-            table = tables["raw_documents"]
-            with self.engine.begin() as conn:
-                conn.execute(
+        if not documents:
+            return
+        table = tables["raw_documents"]
+        event_keys = sorted({item.event_key for item in documents})
+        key_column = table.c.payload["event_key"].astext
+        with self.engine.begin() as conn:
+            conn.execute(text("SELECT pg_advisory_xact_lock(82461329)"))
+            payloads = conn.scalars(
+                select(table.c.payload)
+                .where(key_column.in_(event_keys))
+                .distinct(key_column)
+                .order_by(key_column, table.c.timestamp.desc(), table.c.id)
+            )
+            previous = {item["event_key"]: Document.model_validate(item) for item in payloads}
+            for document in documents:
+                earlier = previous.get(document.event_key)
+                if earlier and earlier.id != document.id:
+                    original = earlier.published_at
+                    if original and document.published_at:
+                        original = min(original, document.published_at)
+                    document = document.model_copy(
+                        update={
+                            "published_at": original,
+                            "revision": earlier.revision + 1,
+                            "novelty": "revision_or_repost",
+                        }
+                    )
+                insert_record = (
                     insert(table)
                     .values(
-                        [
-                            {
-                                "id": item.id,
-                                "timestamp": item.first_seen_at,
-                                "payload": item.model_dump(mode="json"),
-                            }
-                            for item in documents
-                        ]
+                        id=document.id,
+                        timestamp=document.first_seen_at,
+                        payload=document.model_dump(mode="json"),
                     )
                     .on_conflict_do_nothing()
+                    .returning(table.c.id)
                 )
+                if conn.scalar(insert_record):
+                    previous[document.event_key] = document
 
     def pending(self, after: datetime, limit: int) -> list[Document]:
         raw, structured = tables["raw_documents"], tables["structured_events"]

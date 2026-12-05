@@ -16,6 +16,7 @@ type Document = {
     source: string;
     first_seen_at: string;
     published_at: string | null;
+    novelty: string;
 };
 type Intel = {
     status: string;
@@ -133,7 +134,7 @@ export function Intelligence() {
                     const event = state.recent_events?.find(item => item.id === document.id);
                     return <div key={document.id}><div>
                         <strong>{document.title}</strong>
-                        <p>{label(document.source)} · Published {timestamp(document.published_at)} · Observed {timestamp(document.first_seen_at)}</p>
+                        <p>{label(document.source)} · {label(document.novelty)} · Published {timestamp(document.published_at)} · Observed {timestamp(document.first_seen_at)}</p>
                         {event && <p>{event.extraction?.directional_implication ?? event.status} · Analyzed {timestamp(event.processed_at)}</p>}
                     </div></div>;
                 })}

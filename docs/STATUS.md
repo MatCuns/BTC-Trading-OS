@@ -30,7 +30,7 @@ Aggiornato il 25 ottobre 2026. Base letta: main `ca98d64ba03e654aa184c67e99428bf
 
 ## R2 Intelligence in sviluppo
 
-- Implementati collector RSS, acquisizione X opzionale con consenso e quota, deduplica esatta, timestamp, estrazione Ollama con schema e quarantena, storico PostgreSQL separato e dashboard Intelligence.
+- Implementati collector RSS, acquisizione X opzionale con consenso e quota, deduplica esatta e timestamp originale protetto sulle ripubblicazioni con lo stesso URL, timestamp, estrazione Ollama con schema e quarantena, storico PostgreSQL separato e dashboard Intelligence.
 - Implementata la [valutazione di timing e movimento già prezzato](prompts/02_R2_INTELLIGENCE.md#timing-delle-news-e-movimento-già-prezzato) in osservazione. L'audit registra il target di riferimento e la stima corretta. Nessuna decisione R2 viene inviata al broker. Probabilità ancora assente.
 - Contesto iniziale per macro, cross-asset, microstruttura, derivati, news e crypto breadth. FRED, X e feed macro strutturato restano opt-in. Esempi e fonti sono documentati in [OPERATIONS](OPERATIONS.md) e [OKX_COMPATIBILITY](OKX_COMPATIBILITY.md).
 - Prima del tag R2 restano collaudo sullo Xeon con Ollama, campione di replay/forward test, scoring e copertura dei provider da estendere, attribution avanzata e calibrazione con esiti storici. Nessun aggiornamento automatico della release R1.

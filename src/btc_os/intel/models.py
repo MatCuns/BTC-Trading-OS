@@ -22,6 +22,8 @@ class Document(Record):
     published_at: AwareDatetime | None
     first_seen_at: AwareDatetime
     verified_source: bool
+    revision: int = Field(default=0, ge=0)
+    novelty: Literal["original", "revision_or_repost"] = "original"
 
 
 class Extraction(Record):
