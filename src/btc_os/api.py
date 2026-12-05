@@ -12,9 +12,11 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from btc_os import __version__
 from btc_os.config import Settings
-from btc_os.domain import TargetRequest, now
+from btc_os.domain import Quote, TargetRequest, now
 from btc_os.engine import TradingEngine
 from btc_os.feed import MarketFeed
+from btc_os.intel.research import observed_metrics
+from btc_os.intel.service import Intelligence
 from btc_os.observability import RUN_ID, configure_logs
 from btc_os.risk import RiskRejected
 from btc_os.storage import PostgresStore, Store
@@ -32,6 +34,20 @@ def create_app(
     storage = store or PostgresStore(config.database_url.get_secret_value())
     engine = TradingEngine(config, storage)
     feed = MarketFeed(engine)
+
+    def market_sample() -> tuple[Quote | None, float, float, int]:
+        return (
+            engine.quote,
+            float(feed.buy_contracts),
+            float(feed.sell_contracts),
+            feed.metrics["trade_count"],
+        )
+
+    intelligence = (
+        Intelligence(config, market_sample, feed.public)
+        if config.intel_enabled and start_feed and isinstance(storage, PostgresStore)
+        else None
+    )
     log = configure_logs(config.data_root)
     started = now()
 
@@ -40,13 +56,19 @@ def create_app(
         engine.start()
         log.info("startup_reconciliation_complete" if engine.reconciled else "startup_blocked")
         task = asyncio.create_task(feed.run()) if start_feed else None
-        yield
-        if task:
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
-        log.info("shutdown")
-        if isinstance(storage, PostgresStore):
-            storage.close()
+        intel_task = asyncio.create_task(intelligence.run()) if intelligence else None
+        try:
+            yield
+        finally:
+            running = [job for job in (task, intel_task) if job is not None]
+            for job in running:
+                job.cancel()
+            await asyncio.gather(*running, return_exceptions=True)
+            if intelligence:
+                intelligence.close()
+            log.info("shutdown")
+            if isinstance(storage, PostgresStore):
+                storage.close()
 
     app = FastAPI(title="BTC Quant OS PAPER", version=__version__, lifespan=lifespan)
     app.add_middleware(
@@ -85,6 +107,17 @@ def create_app(
             "feed": feed.metrics,
             "feed_message": feed.message,
         }
+
+    @app.get("/api/research")
+    async def research() -> dict[str, Any]:
+        if not engine.reconciled:
+            return {"status": "unavailable"}
+        cost = float(2 * (config.taker_fee + config.slippage_bps / 10_000))
+        return observed_metrics(list(engine.history), engine.ledger, cost)
+
+    @app.get("/api/intelligence")
+    async def intel_state() -> dict[str, Any]:
+        return intelligence.snapshot if intelligence else {"mode": "shadow", "status": "disabled"}
 
     @app.get("/api/state")
     async def state() -> dict[str, Any]:

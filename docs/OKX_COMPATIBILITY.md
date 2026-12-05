@@ -44,3 +44,16 @@ REST seriale con pausa minima 250ms e timeout 10s; reconnect esponenziale con ji
 OkxDemoAdapter firma richieste con SecretStr, ha allowlist dei percorsi e header demo obbligatorio. La utility place richiede environment OKX_DEMO e attestazione esplicita della verifica dello strumento sull'account; non è connessa alla UI né al ledger PAPER. L'attestazione non è un controllo live del conto: prima di estenderne l'uso va implementata la verifica autenticata end-to-end. Risposte di accettazione demo non sono prova di fill o benchmark di rendimento.
 
 Margine `isolated`, reduceOnly e market order sono parametri dell'utility, verificati tramite mock. Supporto effettivo di stop, riduzione, modalità account e disponibilità del prodotto in demo **NOT TESTED**. Nessun fallback in LIVE. OkxLiveAdapter rifiuta sempre. Le fee conto non sono lette; default PAPER maker 2 bps, taker 5 bps, slippage 2 bps, dichiarati come ipotesi.
+
+
+## R2 — contesto pubblico
+
+L'intelligence riusa il REST pubblico EEA su `https://eea.okx.com` e il connettore R1. Al massimo una campionatura per minuto, con pausa esistente di 250 ms per richiesta. Controlla identità strumento e timestamp e tratta ogni campo non supportato come mancante.
+
+- `/api/v5/public/open-interest`, `/api/v5/public/funding-rate`, `/api/v5/public/mark-price` interrogano l'ID X-Perp già scoperto da R1. Il differenziale last/mark è separato dalla basis spot.
+- `/api/v5/market/books` campiona i primi cinque livelli. L'imbalance di eseguiti usa `side` dal canale trades già sottoscritto.
+- `/api/v5/market/ticker` prova ETH-BTC e USDC-USDT come contesto, senza cambiare l'asset eseguito. Il rapporto fra stablecoin non misura il peg in USD.
+
+Riferimento [API EEA v5](https://my.okx.com/docs-v5/en/). Nessuna credenziale, verifica di conto o funzione d'ordine aggiunta. Compatibilità dei campi opzionali sul feed effettivo da verificare individualmente.
+
+Probe pubblico puntuale, 5 dicembre 2026: il prodotto EEA `BTC-USD_UM_XPERP-310404` ha restituito codice 0 e i campi attesi per depth, open interest, funding indicativo e mark. I ticker ETH-BTC e USDC-USDT hanno risposto con codice 0. USDT-USDC ha restituito 51001 e non viene richiesto. È una prova puntuale dalla rete di sviluppo; la stabilità sullo Xeon resta da misurare.

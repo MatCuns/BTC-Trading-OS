@@ -75,7 +75,14 @@ try {
             $plain = $null; $payload = $null; $secure = $null
         }
         Protect-LocalFile (Join-Path $script:RepoRoot '.env')
-    } else { Write-Host 'Existing local .env preserved; resuming.' }
+    } else {
+        Write-Host 'Existing local .env preserved; resuming.'
+        & $script:Python -m btc_os.cli smoke
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host 'Check existing .env, PostgreSQL service, and backup before applying an R1-to-R2 migration.'
+            throw 'Database check failed. For an existing R1 database, run scripts\migrate_intelligence.ps1 explicitly.'
+        }
+    }
     Protect-LocalFile (Join-Path $script:RepoRoot '.env')
     Save-Stage 'database-ready'
     Invoke-Checked $script:Python @('-m','btc_os.cli','smoke')
@@ -87,6 +94,11 @@ try {
     if (-not $NoBrowser) { Start-Process 'http://127.0.0.1:8765' }
     Save-Stage 'complete'
     Write-Host 'PAPER ready. Kill switch ON; strategy OFF. Read the feed label before unlocking PAPER.' -ForegroundColor Green
+    if (Get-Command ollama -ErrorAction SilentlyContinue) {
+        Write-Host 'Ollama detected. Use scripts\setup_ollama.ps1 -Pull -Benchmark to opt in to R2 model setup.'
+    } else {
+        Write-Host 'Optional R2 model setup: install Ollama from https://ollama.com/download/windows, then run scripts\setup_ollama.ps1.'
+    }
 } catch {
     Write-Host $_.Exception.Message -ForegroundColor Red
     Write-Host 'Resume by double-clicking START_PAPER.bat. Diagnostics: scripts\doctor.ps1. Never paste .env or database passwords into chat.'

@@ -79,3 +79,24 @@ Su ZIP: estrai una nuova release in **nuova cartella**, conserva la vecchia, cop
 `install_tasks.ps1` crea, solo su invocazione esplicita, un task al logon dell'utente con privilegi limitati. Nessuna password amministrativa o task SYSTEM. Rollback: `install_tasks.ps1 -Remove`. Non eseguirlo durante i test. Il boot senza logon e recovery unattended completo appartengono a R3.
 
 `doctor.ps1` produce `.runtime/doctor-redacted.json` con campi ammessi; `verify_release.ps1` esegue smoke DB e health. I log JSON ruotano in `data_root/logs`, massimo 5MB × 6 file; gli output di processo restano in `.runtime`. Non allegare log grezzi: invia solo doctor-redacted.json dopo averne letto il contenuto. Completa [ACCEPTANCE](ACCEPTANCE.md) prima di dichiarare collaudato il server.
+
+
+## R2 Intelligence sul server PAPER
+
+R2 è in sviluppo. Lo ZIP R1 resta il riferimento installato. Lo ZIP del candidato con SHA-256 è nell’artifact `r2-windows-candidate` dei run GitHub Actions riusciti del branch R2. Per collaudare un candidato R2, estrarlo in una nuova cartella e fermare l'istanza R1. Con R1 eseguire prima backup e restore isolato. Copiare la configurazione locale protetta e, dopo l'installazione dell'ambiente R2, eseguire esplicitamente `scripts/migrate_intelligence.ps1`. Serve la password admin locale. Riavviare `START_PAPER.bat`. Non avviare due processi sullo stesso ledger. Il backup R2 include lo schema `intel` quando presente. Per rollback fermare R2 e riaprire R1 dalla sua cartella con la configurazione precedente; il downgrade distruttivo dello schema è disabilitato. R1 non accetta lo smoke test di una revisione DB più recente, quindi per rollback verso ZIP R1 usare un ripristino isolato del dump pre-migrazione e verificare quanto raccolto dopo il backup prima di riallineare eventuali dati.
+
+Per abilitare la modalità osservazione impostare `BTC_INTEL_ENABLED=true` in `.env` e riavviare. Usare **Intelligence** per vedere fonti, shadow e ritardi. Modalità fixture esclude connessioni di intelligence esterne. RSS iniziali sono Fed, BLS, BEA, BCE e Coinbase Status; endpoint non raggiungibili risultano degradati, senza fonti sostitutive implicite.
+
+Installare [Ollama per Windows](https://ollama.com/download/windows) se si desidera il modello. Con Ollama già avviato su loopback, eseguire:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup_ollama.ps1 -Pull -Benchmark
+```
+
+Per impostare il volume modelli prima del download, passare `-ModelsPath` con una cartella esistente e riavviare l'app Ollama. Verificare quantizzazione, digest, validità JSON, accuratezza del tipo, latenze e memoria nel report. Se necessario ripetere con `-CpuOnly`; per l'esecuzione normale usare `BTC_INTEL_OLLAMA_CPU_ONLY=true`. Solo dopo il benchmark locale usare `BTC_INTEL_OLLAMA_ENABLED=true` e riavviare. L'intelligence è separata dai controlli PAPER; un timeout del modello lascia osservazioni in coda per un tentativo successivo.
+
+Gli input facoltativi sono `BTC_INTEL_FRED_KEY` per dati FRED giornalieri e `BTC_INTEL_MACRO_PATH` per uno snapshot JSON locale da un provider autorizzato. Il formato macro è un array con `release_id`, `series`, `source`, `scheduled_utc` e facoltativi `published_at`, `consensus_asof`, `actual`, `consensus`, `previous`, `revision`, `surprise_scale`. Senza consenso osservabile prima della pubblicazione il campo sorpresa rimane vuoto.
+
+X resta disabilitato finché non sono impostati token locale, `BTC_INTEL_X_BUDGET_ACCEPTED=true`, `BTC_INTEL_X_ACCOUNTS` con ID numerici in un array JSON e `BTC_INTEL_X_MONTHLY_REQUESTS` maggiore di zero. Impostare anche il limite di spesa nel pannello del provider. Il limite locale conta chiamate, non costi: include tentativi falliti e persiste tra riavvii. Post X e quote restano non confermati e non influenzano lo shadow. Nessuna chiave va copiata su GitHub.
+
+La calibrazione offline si esegue con `.venv\Scripts\python.exe scripts\intelligence_calibration.py outcomes.jsonl`. Il JSONL richiede `timestamp`, `outcome_known_at`, `score` e `priced_in` booleano. Gli esiti si costruiscono da un orizzonte esplicito e dal movimento residuo al netto dei costi. Il report cronologico è di ricerca e non abilita automaticamente probabilità nel motore.

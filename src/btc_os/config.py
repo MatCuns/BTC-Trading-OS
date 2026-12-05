@@ -13,6 +13,16 @@ class Settings(BaseSettings):
     backup_root: Path = Path(".runtime-backup")
     feed_mode: Literal["okx", "fixture"] = "okx"
     strategy_enabled: bool = False
+    intel_enabled: bool = False
+    intel_ollama_enabled: bool = False
+    intel_ollama_cpu_only: bool = False
+    intel_fred_key: SecretStr | None = None
+    intel_x_token: SecretStr | None = None
+    intel_x_budget_accepted: bool = False
+    intel_x_accounts: list[str] = Field(default_factory=list, max_length=10)
+    intel_x_monthly_requests: int = Field(default=0, ge=0, le=500)
+    intel_macro_path: Path | None = None
+    intel_news_poll_seconds: int = Field(default=300, ge=60, le=3600)
     max_leverage: Decimal = Field(default=Decimal("1"), gt=0, le=5)
     trade_loss_budget: Decimal = Field(default=Decimal("0.005"), gt=0, le=Decimal("0.05"))
     daily_loss: Decimal = Field(default=Decimal("0.02"), gt=0, le=Decimal("0.2"))
@@ -31,4 +41,11 @@ class Settings(BaseSettings):
     def postgres_only(self) -> "Settings":
         if not self.database_url.get_secret_value().startswith("postgresql+psycopg://"):
             raise ValueError("Production storage must be PostgreSQL with psycopg")
+        if any(
+            not identifier.isascii() or not identifier.isdecimal() or len(identifier) > 24
+            for identifier in self.intel_x_accounts
+        ):
+            raise ValueError("X accounts must be numeric user IDs")
+        if len(set(self.intel_x_accounts)) != len(self.intel_x_accounts):
+            raise ValueError("Duplicate X accounts")
         return self

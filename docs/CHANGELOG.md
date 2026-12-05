@@ -1,5 +1,10 @@
 # Changelog
 
+## R2 Intelligence — in sviluppo
+- Intelligence opt-in con fonti news/RSS, indicatori di contesto, estrazione Ollama, schema di audit PostgreSQL e pannello di osservazione.
+- Aggiunti test per ritardo delle news, movimenti estesi, rifiuto di estrazioni non validate, dati macro mancanti e calibrazione fuori campione.
+- CI Linux vincolata al runner Ubuntu 24.04 con client PostgreSQL 16 corrispondente al servizio di test.
+
 ## 0.1.0-paper — 2026-10-25
 - Gate software verificati: 25 pytest su Linux e Windows, restore isolati, wizard PowerShell 5.1 con configurazione esistente, 2 Vitest e 2 browser desktop/mobile. Evidenze e limiti in STATUS/ACCEPTANCE.
 - Implementato core PAPER, ledger PostgreSQL separati, rischio indipendente, feed OKX EEA con discovery e fixture esplicita.
