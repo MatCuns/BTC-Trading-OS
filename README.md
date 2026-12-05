@@ -42,7 +42,7 @@ The target: a Windows server that collects data around the clock, trades in a re
 | Idempotent orders and reconciliation | Provenance, freshness and deduplication | Process, feed and backup health |
 | Independent exposure and loss limits | Versioned scores and model evaluation | Windows startup and crash recovery |
 
-*The table combines the implemented R1 core with planned R2/R3 scope. Availability is tracked in [STATUS](docs/STATUS.md), not implied by this overview.*
+*The table combines the installed R1 baseline, the R2 candidate and planned R3 work. See [STATUS](docs/STATUS.md) for what has been verified.*
 
 ## The architecture
 
@@ -68,7 +68,7 @@ The LLM cannot issue orders, execute shell commands or access trading secrets. A
 | :--- | :--- | :--- |
 | **Foundation** | Repository identity, documentation, handoff and autonomous development instructions | Available |
 | **R1 · Paper core** | Live public feed, internal broker, ledger, risk controls, first UI and guided Windows setup | Implemented; server acceptance pending |
-| **R2 · Intelligence** | Local AI, collectors, event scoring, research views and complete analytics UI | Planned |
+| **R2 · Intelligence** | Optional local AI, collectors, shadow scores, weekly market profiles and research views | Candidate on main; server validation and calibration pending |
 | **R3 · Operations** | Recovery, reconciliation, verified regional adapter and explicit live-readiness gates | Planned |
 
 Development agents are authorized to implement, verify and merge their own requested changes. Passing applicable checks is required; a merge does not automatically deploy software to the server or activate real-money trading.
@@ -81,7 +81,7 @@ The wizard checks Python 3.12 and PostgreSQL, points to official installers wher
 
 [Guida per Matteo →](docs/START_HERE.md) · [Server operations →](docs/OPERATIONS.md) · [Acceptance gates →](docs/ACCEPTANCE.md)
 
-For development, read [AGENTS](AGENTS.md) and [STATUS](docs/STATUS.md). R2 intelligence is the next development phase after R1 server acceptance. The R1 prompt is retained as the implementation specification, not an instruction to rebuild the project.
+For development, read [AGENTS](AGENTS.md) and [STATUS](docs/STATUS.md). R2 is available as a candidate. Overview combines PAPER controls with timestamp-aligned directional scores. Markets shows the live top of book and compares it with matching PostgreSQL history. Use the existing R1 release for the installed baseline and the R2 candidate only for controlled acceptance.
 
 ## Built around the hardware already available
 

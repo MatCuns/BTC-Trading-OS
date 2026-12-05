@@ -119,6 +119,13 @@ def create_app(
     async def intel_state() -> dict[str, Any]:
         return intelligence.snapshot if intelligence else {"mode": "shadow", "status": "disabled"}
 
+    @app.get("/api/intelligence/overview")
+    async def intel_overview() -> dict[str, Any]:
+        instrument = engine.ledger.instrument
+        if not intelligence or not instrument:
+            return {"status": "waiting" if intelligence else "disabled", "history": []}
+        return await intelligence.summary(instrument.inst_id)
+
     @app.get("/api/state")
     async def state() -> dict[str, Any]:
         return {**engine.snapshot(), "system": await health()}

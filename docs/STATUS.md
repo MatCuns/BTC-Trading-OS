@@ -1,6 +1,6 @@
 # Stato del progetto
 
-Aggiornato il 25 ottobre 2026. Base letta: main `ca98d64ba03e654aa184c67e99428bfb2ea9a9cd` (PR #2 già integrata). R1 implementata e verificata; consegna tramite PR [#3](https://github.com/MatCuns/BTC-Trading-OS/pull/3), branch `feat/r1-paper`. Controllare HEAD reale: il riferimento di test seguente identifica il codice verificato senza inventare lo SHA di questa revisione documentale.
+Aggiornato il 5 dicembre 2026. R1 PAPER è installata sullo Xeon. Il candidato R2 è in `main` dalla [PR #7](https://github.com/MatCuns/BTC-Trading-OS/pull/7); il tag R2 e il collaudo del candidato sullo Xeon restano aperti.
 
 ## Implementato
 
@@ -28,11 +28,12 @@ Aggiornato il 25 ottobre 2026. Base letta: main `ca98d64ba03e654aa184c67e99428bf
 - data_root applicativo non trasferisce un cluster PostgreSQL esistente. Recovery unattended senza logon, gate LIVE e intelligence sono R3/R2.
 - Release installata sul server: **v0.1.0-paper**.
 
-## R2 Intelligence in sviluppo
+## R2 Intelligence in collaudo
 
 - Implementati collector RSS, acquisizione X opzionale con consenso e quota, deduplica esatta e timestamp originale protetto sulle ripubblicazioni con lo stesso URL, timestamp, estrazione Ollama con schema e quarantena, storico PostgreSQL separato e dashboard Intelligence.
 - Implementata la [valutazione di timing e movimento già prezzato](prompts/02_R2_INTELLIGENCE.md#timing-delle-news-e-movimento-già-prezzato) in osservazione. L'audit registra il target di riferimento e la stima corretta. Nessuna decisione R2 viene inviata al broker. Probabilità ancora assente.
 - Contesto iniziale per macro, cross-asset, microstruttura, derivati, news e crypto breadth. FRED, X e feed macro strutturato restano opt-in. Esempi e fonti sono documentati in [OPERATIONS](OPERATIONS.md) e [OKX_COMPATIBILITY](OKX_COMPATIBILITY.md).
+- Overview mostra pressione LONG/SHORT, contributi effettivi per fattore, freschezza delle fonti e storico allineato al prezzo. Markets mostra book e confronto con lo stesso giorno e ora locale delle settimane passate. Il nuovo profilo influisce solo sul target shadow e ne registra il prima/dopo.
 - Prima del tag R2 restano collaudo sullo Xeon con Ollama, campione di replay/forward test, scoring e copertura dei provider da estendere, attribution avanzata e calibrazione con esiti storici. Nessun aggiornamento automatico della release R1.
 
 ## Handoff

@@ -2,7 +2,7 @@ export type Row = Record<string, unknown>;
 export interface State {
   environment_id: 'INTERNAL_PAPER'; live_enabled: false;
   instrument: {inst_id:string; source:string; settle_ccy:string; contract_btc:string; expiry:string|null}|null;
-  quote: {last:string; bid:string; ask:string; source:string; timestamp:string}|null;
+  quote: {last:string; bid:string; ask:string; bid_size:string; ask_size:string; source:string; timestamp:string}|null;
   account: {cash:string; quantity:string; average_price:string; fees:string; funding:string; realized_pnl:string; kill_switch:boolean; strategy_enabled:boolean};
   equity:string|null; unrealized_pnl:string|null; notional:string|null; leverage:string|null; drawdown:string|null;
   feed_age_seconds:number|null; risk_flags:string[]; reason:string;

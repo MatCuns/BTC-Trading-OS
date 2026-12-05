@@ -15,9 +15,17 @@ from sqlalchemy.exc import SQLAlchemyError
 from btc_os.config import Settings
 from btc_os.domain import Quote, now
 from btc_os.engine import ReferenceStrategy
-from btc_os.intel.context import EXPERTS, FRED_SERIES, composite, finite, order_flow, sessions
+from btc_os.intel.context import (
+    EXPERTS,
+    FRED_SERIES,
+    directional_scores,
+    finite,
+    order_flow,
+    sessions,
+)
 from btc_os.intel.models import Event, Expert, Signal
 from btc_os.intel.optional import read_macro, x_documents
+from btc_os.intel.profile import MarketProfile
 from btc_os.intel.sources import (
     MODEL,
     OFFICIAL_FEEDS,
@@ -51,6 +59,7 @@ class Intelligence:
         self.market = market
         self.public = public
         self.store = IntelStore(config.database_url.get_secret_value())
+        self.profile = MarketProfile(self.store.profile_samples)
         self.health = HealthTracker()
         self.wake = asyncio.Event()
         self.context: dict[Expert, Signal] = {}
@@ -330,7 +339,10 @@ class Intelligence:
 
     async def derivatives(self, client: httpx.AsyncClient, quote: Quote) -> None:
         stamp = now()
-        values: dict[str, float | int | str | None] = {"instrument": quote.inst_id}
+        values: dict[str, float | int | str | None] = {
+            "instrument": quote.inst_id,
+            "source": quote.source,
+        }
         for path, field, label in (
             ("/api/v5/public/open-interest", "oi", "open_interest_contracts"),
             ("/api/v5/public/funding-rate", "fundingRate", "indicative_funding_rate"),
@@ -350,7 +362,7 @@ class Intelligence:
                 values[label] = finite(row[field])
             except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
                 continue
-        count = len(values) - 1
+        count = len(values) - 2
         mark = values.get("mark_price")
         if (
             isinstance(mark, float)
@@ -399,7 +411,7 @@ class Intelligence:
             horizon="snapshot",
             availability="real_time" if values else "unavailable",
             evidence_count=len(values),
-            values=values,
+            values=values | {"source": "OKX_EEA_PUBLIC"},
         )
         await self.report("okx_breadth", bool(values), f"{len(values)}/2 instruments present")
 
@@ -472,14 +484,15 @@ class Intelligence:
             ),
             Signal(
                 expert="news",
-                asof_utc=stamp,
-                expiry_utc=stamp + timedelta(minutes=5),
+                asof_utc=latest.processed_at if latest else stamp,
+                expiry_utc=latest.expires_at if latest else stamp + timedelta(minutes=5),
                 horizon="event",
                 availability="delayed" if news else "unavailable",
                 score={"bullish": 1.0, "bearish": -1.0}.get(direction or "") if latest else None,
                 quality=quality,
                 evidence_count=len(news),
                 supporting_event_ids=[latest.id] if latest else [],
+                values={"source": latest.document.source} if latest else {},
             ),
         ]
 
@@ -495,6 +508,15 @@ class Intelligence:
         shadow = await asyncio.to_thread(
             assess, raw_target, stamp, quote, events, self.store.reference, self.pre_event_returns
         )
+        pre_profile = float(shadow["suggested_target"])
+        try:
+            profile = await asyncio.to_thread(self.profile.evaluate, stamp, quote, pre_profile)
+        except (SQLAlchemyError, ValueError, ArithmeticError):
+            profile = {"status": "unavailable", "changed": False}
+        if profile["changed"]:
+            shadow["suggested_target"] = profile["after_target"]
+            shadow["reason_before_market_profile"] = shadow["reason"]
+            shadow["reason"] = "historical_market_conditions"
         for news_signal in self.news_signals(events, stamp):
             self.context[news_signal.expert] = news_signal
         if self.macro_context and stamp < self.macro_context.expiry_utc:
@@ -531,7 +553,7 @@ class Intelligence:
                 minute_proposal["volatility"] = "high" if rate >= 0.005 else "ordinary"
         signals = [
             signal
-            if (signal := self.context.get(expert)) and stamp < signal.expiry_utc
+            if (signal := self.context.get(expert))
             else Signal(
                 expert=expert,
                 asof_utc=stamp,
@@ -541,7 +563,7 @@ class Intelligence:
             )
             for expert in EXPERTS
         ]
-        score, coverage = composite(signals, stamp)
+        directional = directional_scores(signals, stamp)
         snapshot = {
             "status": "ready",
             "mode": "shadow",
@@ -549,8 +571,10 @@ class Intelligence:
             "clock_sessions": sessions(stamp),
             "regime": minute_proposal,
             "shadow": shadow,
-            "composite_score": score,
-            "coverage": coverage,
+            "composite_score": directional["net"],
+            "coverage": directional["coverage"],
+            "signals": directional,
+            "market_profile": profile,
             "calibration": {"status": "insufficient_observations", "n": 0},
             "experts": [s.model_dump(mode="json") for s in signals],
             "inputs": {
@@ -566,6 +590,52 @@ class Intelligence:
             "recent_news": doc_rows,
             "recent_events": [e.model_dump(mode="json") for e in events[:15]],
             "sources": [s.model_dump(mode="json") for s in self.health.records.values()],
+        }
+
+    async def summary(self, instrument: str) -> dict[str, Any]:
+        current = self.snapshot
+        stamp = now()
+        try:
+            rows = await asyncio.to_thread(
+                self.store.score_history, instrument, stamp - timedelta(minutes=65)
+            )
+        except SQLAlchemyError:
+            rows = []
+        points = []
+        for row in rows:
+            try:
+                asof = datetime.fromisoformat(row["asof_utc"])
+                score = row.get("signals") or directional_scores(
+                    [Signal.model_validate(evidence) for evidence in row["experts"]], asof
+                )
+                points.append(
+                    {"timestamp": asof.isoformat(), "long": score["long"], "short": score["short"]}
+                )
+            except (KeyError, TypeError, ValueError):
+                continue
+        matching = current.get("shadow", {}).get("instrument") == instrument
+        outdated = (
+            matching and (stamp - datetime.fromisoformat(current["asof_utc"])).total_seconds() > 90
+        )
+        score = None
+        if matching and not outdated:
+            score = directional_scores(
+                [Signal.model_validate(evidence) for evidence in current["experts"]], stamp
+            )
+        return {
+            "status": "stale"
+            if outdated
+            else (
+                "waiting" if current["status"] == "ready" and not matching else current["status"]
+            ),
+            "instrument": instrument,
+            "asof_utc": current.get("asof_utc") if matching else None,
+            "signals": score,
+            "history": points,
+            "history_available": bool(rows),
+            "sources": current.get("sources", []),
+            "inputs": current.get("inputs", {}),
+            "market_profile": current.get("market_profile") if matching else None,
         }
 
     async def scorer(self) -> None:

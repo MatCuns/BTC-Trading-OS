@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -6,6 +7,7 @@ from sqlalchemy.dialects.postgresql import JSONB, insert
 
 from btc_os.domain import Quote
 from btc_os.intel.models import Document, Event, SourceHealth
+from btc_os.intel.profile import Minute
 from btc_os.storage import events as market_events
 
 metadata = MetaData(schema="intel")
@@ -187,6 +189,63 @@ class IntelStore:
                 )
             )
             return True
+
+    def profile_samples(
+        self, quote: Quote, starts: Sequence[datetime], minutes: int, asof: datetime
+    ) -> list[Minute]:
+        if not starts:
+            return []
+        # The existing market timestamp index serves one bounded seek per minute.
+        # Only the last known quote in each minute crosses the database boundary.
+        statement = text("""
+            SELECT sample_end, (q.payload ->> 'last')::double precision AS price,
+                20000 * ((q.payload ->> 'ask')::double precision - (q.payload ->> 'bid')::double precision)
+                    / NULLIF((q.payload ->> 'ask')::double precision + (q.payload ->> 'bid')::double precision, 0) AS spread,
+                (q.payload ->> 'bid_size')::double precision AS bid_size,
+                (q.payload ->> 'ask_size')::double precision AS ask_size
+            FROM unnest(CAST(:starts AS timestamptz[])) AS period(start_at)
+            CROSS JOIN LATERAL generate_series(
+                start_at + interval '1 minute', start_at + :minutes * interval '1 minute',
+                interval '1 minute'
+            ) AS sample(sample_end)
+            CROSS JOIN LATERAL (
+                SELECT payload FROM market.event
+                WHERE timestamp >= sample_end - interval '1 minute' AND timestamp < sample_end
+                    AND ingest_time <= LEAST(sample_end, :asof)
+                    AND source = :source AND payload ->> 'inst_id' = :instrument
+                ORDER BY timestamp DESC, ingest_time, dedupe_hash LIMIT 1
+            ) AS q
+            WHERE sample_end <= :asof
+            ORDER BY sample_end
+        """)
+        with self.engine.connect() as conn:
+            rows = conn.execute(
+                statement,
+                {
+                    "starts": list(starts),
+                    "minutes": minutes,
+                    "asof": asof,
+                    "source": quote.source,
+                    "instrument": quote.inst_id,
+                },
+            )
+            return [Minute(*row) for row in rows if None not in row]
+
+    def score_history(
+        self, instrument: str, since: datetime, limit: int = 65
+    ) -> list[dict[str, Any]]:
+        table = tables["score_events"]
+        stmt = (
+            select(table.c.payload)
+            .where(
+                table.c.timestamp >= since,
+                table.c.payload["shadow"]["instrument"].astext == instrument,
+            )
+            .order_by(table.c.timestamp.desc(), table.c.id)
+            .limit(limit)
+        )
+        with self.engine.connect() as conn:
+            return list(reversed(list(conn.scalars(stmt))))
 
     def close(self) -> None:
         self.engine.dispose()
