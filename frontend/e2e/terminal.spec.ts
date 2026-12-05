@@ -28,6 +28,15 @@ test('real backend state, navigation and accessible controls',async({page},info)
   }
   await page.getByRole('button',{name:'Analytics',exact:true}).click();
   await expect(page.getByText('Research and attribution')).toBeVisible();
+  await page.getByRole('button',{name:'Overview',exact:true}).click();
+  const priceChart = page.getByRole('img', {name:'Observed BTC price history'});
+  await expect(priceChart).toBeVisible();
+  await priceChart.hover();
+  await expect(page.locator('.shared-cursor')).toHaveCount(2);
+  await page.getByRole('button',{name:'Markets',exact:true}).click();
+  await expect(page.getByText('Instrument and top of book',{exact:true})).toBeVisible();
+  await expect(page.getByRole('table',{name:'Market comparison with the same weekly hour'})).toBeVisible();
+  await expect(page.getByText('Execution controls',{exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await expect(page.getByText('Runtime assumptions')).toBeVisible();
   await page.getByRole('button',{name:'Overview',exact:true}).click();

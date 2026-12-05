@@ -1,6 +1,8 @@
 # Changelog
 
-## R2 Intelligence — in sviluppo
+## R2 Intelligence — candidato
+- Overview mostra segnali e storico allineato al grafico BTC; Markets mostra book, spread e confronto per fascia settimanale.
+- I riferimenti storici sono letti da PostgreSQL durante la sessione e il loro impatto è registrato nel target shadow.
 - Intelligence opt-in con fonti news/RSS, indicatori di contesto, estrazione Ollama, schema di audit PostgreSQL e pannello di osservazione.
 - Aggiunti test per ritardo delle news, movimenti estesi, rifiuto di estrazioni non validate, dati macro mancanti e calibrazione fuori campione.
 - CI Linux vincolata al runner Ubuntu 24.04 con client PostgreSQL 16 corrispondente al servizio di test.

@@ -55,6 +55,7 @@ def order_flow(quote: Quote, buy: float, sell: float, trades: int, stamp: dateti
     )
     flow = (buy - sell) / (buy + sell) if buy + sell else None
     values: dict[str, float | int | str | None] = {
+        "source": quote.source,
         "top_book_imbalance": obi,
         "microprice": microprice,
         "aggressor_imbalance": flow,
@@ -78,15 +79,52 @@ def order_flow(quote: Quote, buy: float, sell: float, trades: int, stamp: dateti
     )
 
 
-def composite(signals: list[Signal], stamp: datetime) -> tuple[float | None, float]:
-    available = [
-        (WEIGHTS[s.expert] * s.quality, s.score)
-        for s in signals
-        if s.asof_utc <= stamp < s.expiry_utc and s.score is not None and s.quality
+def directional_scores(signals: list[Signal], stamp: datetime) -> dict[str, Any]:
+    eligible = [
+        signal
+        for signal in signals
+        if signal.asof_utc <= stamp < signal.expiry_utc
+        and signal.availability in {"real_time", "delayed", "market_closed"}
+        and signal.score is not None
+        and signal.quality > 0
     ]
-    coverage = sum(weight for weight, _ in available)
-    score = sum(weight * value for weight, value in available if value is not None)
-    return (round(score / coverage, 5) if coverage else None), round(coverage, 5)
+    coverage = sum(WEIGHTS[signal.expert] * signal.quality for signal in eligible)
+    long, short = 0.0, 0.0
+    factors = []
+    for signal in signals:
+        weight = WEIGHTS[signal.expert]
+        fresh = signal.asof_utc <= stamp < signal.expiry_utc
+        effective = weight * signal.quality / coverage if signal in eligible and coverage else 0
+        contribution = signal.score * effective if signal.score is not None and effective else None
+        if contribution is not None:
+            long += max(0, contribution)
+            short += max(0, -contribution)
+        factors.append(
+            {
+                "expert": signal.expert,
+                "source": signal.values.get("source"),
+                "availability": signal.availability if fresh else "stale",
+                "asof_utc": signal.asof_utc.isoformat() if signal.evidence_count else None,
+                "expiry_utc": signal.expiry_utc.isoformat(),
+                "raw_score": signal.score,
+                "base_weight": weight,
+                "effective_weight": round(effective, 5),
+                "contribution": round(contribution, 5) if contribution is not None else None,
+                "evidence_count": signal.evidence_count,
+            }
+        )
+    return {
+        "long": round(long, 5) if coverage else None,
+        "short": round(short, 5) if coverage else None,
+        "coverage": round(coverage, 5),
+        "net": round(long - short, 5) if coverage else None,
+        "factors": factors,
+    }
+
+
+def composite(signals: list[Signal], stamp: datetime) -> tuple[float | None, float]:
+    result = directional_scores(signals, stamp)
+    return result["net"], result["coverage"]
 
 
 def finite(value: Any) -> float:

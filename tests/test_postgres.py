@@ -106,3 +106,41 @@ def test_resumable_bootstrap_and_minimum_runtime_privileges(tmp_path):
         ):
             restore_drill("pg_restore")
         app_store.close()
+
+
+@pytest.mark.skipif(
+    not os.environ.get("BTC_TEST_DATABASE_URL"), reason="Isolated PostgreSQL required"
+)
+def test_market_profile_sql_is_point_in_time():
+    from datetime import UTC, datetime, timedelta
+
+    from conftest import quote
+
+    from btc_os.intel.store import IntelStore
+
+    url = os.environ["BTC_TEST_DATABASE_URL"]
+    writer, reader = PostgresStore(url), IntelStore(url)
+    start = datetime(2026, 11, 6, 17, 0, tzinfo=UTC)
+    end = start + timedelta(minutes=1)
+    instrument = "PROFILE-SQL-CI"
+    context = quote("65000", stamp=start).model_copy(update={"inst_id": instrument})
+    try:
+        for price, seconds, delay, name in (
+            ("66000", 30, 0, instrument),
+            ("67000", 40, 30, instrument),
+            ("68000", 60, 0, instrument),
+            ("69000", 59, 0, "OTHER-SQL-CI"),
+        ):
+            observed = start + timedelta(seconds=seconds)
+            tick = quote(price, stamp=observed).model_copy(
+                update={"inst_id": name, "ingest_time": observed + timedelta(seconds=delay)}
+            )
+            writer.event(tick)
+        result = reader.profile_samples(context, [start], 1, end + timedelta(hours=1))
+        assert len(result) == 1
+        assert result[0].timestamp == end
+        assert result[0].price == 66000
+        assert result[0].ask_contracts == 1000
+    finally:
+        writer.close()
+        reader.close()
