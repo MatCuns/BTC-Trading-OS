@@ -28,6 +28,10 @@ Aggiornato il 25 ottobre 2026. Base letta: main `ca98d64ba03e654aa184c67e99428bf
 - data_root applicativo non trasferisce un cluster PostgreSQL esistente. Recovery unattended senza logon, gate LIVE e intelligence sono R3/R2.
 - Release installata sul server: **non confermata**.
 
+## Pianificato per R2
+
+- [Timing delle news e movimento già prezzato](prompts/02_R2_INTELLIGENCE.md#timing-delle-news-e-movimento-già-prezzato). Misurare il ritardo, stimare quanto il prezzo si sia già mosso e verificare in PAPER il filtro contro gli ingressi tardivi dopo un crollo o un rally.
+
 ## Prossima azione per Matteo
 
 Scaricare lo ZIP dalla release `v0.1.0-paper` ed eseguire START_PAPER.bat sul server. Il workflow pubblica il tag/asset soltanto dopo i check su main; se la pubblicazione non è ancora conclusa, controllare la pagina Actions senza ricostruire R1. [Guida](START_HERE.md) e [collaudo](ACCEPTANCE.md). Nessuna PR da approvare.
