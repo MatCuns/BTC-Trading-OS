@@ -8,6 +8,12 @@ Per impostazione predefinita, con Intelligence attiva e feed OKX, sono configura
 
 La tabella seguente è la **lista di copertura finale**. I nuovi connettori devono passare il collaudo PAPER in osservazione, inclusi accesso, condizioni d'uso, qualità dei timestamp, duplicati e rilevanza per BTC. Gli endpoint confermati come RSS pubblici sono indicati distintamente dalle pagine di riferimento da integrare.
 
+## Prove preliminari dei feed candidati
+
+Il 5 dicembre 2026 il parser R2 ha letto voci recenti con timestamp dai feed **CoinDesk**, **Decrypt** e **OpenAI**, incluso il comunicato congiunto OpenAI–Anthropic. Ha letto il feed avvisi di **Bitcoin Core** in replay alla data delle voci, dato che al momento della prova erano oltre la finestra di 24 ore. Sono verifiche puntuali del formato e dei timestamp. L'attivazione nel candidato e le misure di continuità e latenza restano da fare.
+
+Nel replay sintetico, due copie con titolo ed estratto identici hanno lo stesso identificativo e una revisione dello stesso URL canonico mantiene la stessa chiave evento. Un articolo riscritto su un altro dominio ha prodotto una chiave distinta. Il collaudo di copertura deve includere questo caso e verificare che una ripresa tardiva non riazzeri l'età dell'evento.
+
 ## Fonti da integrare
 
 | Area | Fonti di riferimento | Copertura e accesso |

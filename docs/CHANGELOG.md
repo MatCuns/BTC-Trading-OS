@@ -1,6 +1,7 @@
 # Changelog
 
 ## R2 Intelligence — candidato
+- Allineati README e guide al collaudo PAPER già avviato sullo Xeon. Registrate le prove preliminari dei feed candidati e le verifiche di replay ancora aperte.
 - Overview mostra segnali e storico allineato al grafico BTC; Markets mostra book, spread e confronto per fascia settimanale.
 - I riferimenti storici sono letti da PostgreSQL durante la sessione e il loro impatto è registrato nel target shadow.
 - Intelligence opt-in con fonti news/RSS, indicatori di contesto, estrazione Ollama, schema di audit PostgreSQL e pannello di osservazione.
@@ -18,9 +19,9 @@
 - Corretti header accessibili delle tabelle e fixture temporali monotone per Windows; aggiunte regressioni per drawdown, stop parziali e idempotenza oltre la finestra runtime.
 - Supportati percorsi Windows Unicode, normalizzati dal wizard; bootstrap rifiuta server PostgreSQL precedenti alla versione 16.
 - KPI sconosciuti esplicitamente vuoti quando il ledger non è riconciliato; cambio valuta settlement bloccato senza database PAPER separato.
-- LIVE disabilitato; AI e recovery unattended rimandati alle rispettive fasi. Collaudo sul server di Matteo non eseguito.
+- LIVE disabilitato; AI e recovery unattended rimandati alle rispettive fasi. Prove successive sullo Xeon registrate in [ACCEPTANCE](ACCEPTANCE.md).
 
-## Unreleased - 2026-10-25
+## Preparazione del progetto — 2026-10-25
 - PR #1 già integrata in main; rimosse le istruzioni obsolete che chiedevano di approvarla.
 - Nuova identità visiva BTC Quant OS, README di prodotto e concept del terminale chiaramente etichettato.
 - START_HERE e tre prompt autosufficienti: nessun contratto comune da incollare separatamente.

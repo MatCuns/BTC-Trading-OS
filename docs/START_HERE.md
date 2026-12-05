@@ -1,6 +1,12 @@
 # Matteo: inizia da qui
 
-R1 ora contiene l'app PAPER, la dashboard e la procedura Windows. Non devi approvare PR, scrivere codice o fornire chiavi OKX.
+**Sei al collaudo di R2 Intelligence in PAPER.** Hai già provato il core di R1 sullo Xeon, incluso il ripristino isolato di un backup. Sul candidato R2 hai visto quotazioni OKX e i primi eventi RSS. Ollama è installato e stai confrontando i modelli.
+
+- **Mentre gira il benchmark:** il candidato PAPER può raccogliere lo storico. Le prove dei feed e del replay proseguono dentro R2 e sono tracciate in [STATUS](STATUS.md) e [NEWS_SOURCES](NEWS_SOURCES.md).
+- **Dopo il benchmark:** si sceglie il modello e si prova la configurazione sullo Xeon con la coda news in osservazione. L'estrazione locale è facoltativa mentre raccogli i dati.
+- **Prima di chiudere R2:** restano il replay puntuale, la verifica dei segnali in PAPER e la calibrazione dello score di movimento già prezzato. I criteri sono nel [prompt R2](prompts/02_R2_INTELLIGENCE.md).
+
+## Prima installazione su un altro PC
 
 **Sul server Windows: scarica ed estrai [lo ZIP della release PAPER](https://github.com/MatCuns/BTC-Trading-OS/releases/tag/v0.1.0-paper), poi fai doppio clic su `START_PAPER.bat`.**
 
@@ -10,6 +16,6 @@ Con lo ZIP pronto non serve Node.js; è necessario solo per compilare un checkou
 
 La UI si apre su http://127.0.0.1:8765 con **PAPER**, **LIVE DISABLED**, kill switch inserito e strategia OFF. Puoi vedere il mercato prima di abilitare le simulazioni. Se scegli fixture, i dati sono sintetici e indicati come tali.
 
-I dettagli su prerequisiti, cartelle, errori, avvio/stop, update e backup sono in [OPERATIONS](OPERATIONS.md). Le prove R1 sullo Xeon sono riportate in [STATUS](STATUS.md). Per una nuova macchina segui [ACCEPTANCE](ACCEPTANCE.md). Il merge del codice non installa l'app sul tuo PC.
+I dettagli su prerequisiti, cartelle, errori, avvio/stop, update e backup sono in [OPERATIONS](OPERATIONS.md). Per collaudare una nuova macchina usa [ACCEPTANCE](ACCEPTANCE.md).
 
-Per lo sviluppo successivo, un agente deve leggere [STATUS](STATUS.md) e solo dopo valutare il [prompt R2](prompts/02_R2_INTELLIGENCE.md). Non rieseguire R1 da zero e non passare a LIVE.
+Per lo sviluppo, leggi [STATUS](STATUS.md) e [AGENTS](../AGENTS.md). Le prove DEMO e i gate operativi LIVE sono nella fase [R3](prompts/03_R3_OPERATIONS.md).

@@ -1,4 +1,6 @@
-# Procedura server — R1 PAPER
+# Procedura server — PAPER su Windows
+
+Per riprendere il collaudo R2 sullo Xeon parti da [START_HERE](START_HERE.md). Le istruzioni di prima installazione qui sotto si riferiscono alla release stabile R1.
 
 ## Prima installazione: ingresso unico
 
@@ -83,11 +85,11 @@ Su ZIP: estrai una nuova release in **nuova cartella**, conserva la vecchia, cop
 
 ## R2 Intelligence sul server PAPER
 
-R2 è disponibile come candidato. Lo ZIP R1 resta il riferimento installato. Lo ZIP del candidato con SHA-256 è nell’artifact `r2-windows-candidate` dei run GitHub Actions riusciti del branch R2. Per collaudare un candidato R2, estrarlo in una nuova cartella e fermare l'istanza R1. Con R1 eseguire prima backup e restore isolato. Copiare la configurazione locale protetta e, dopo l'installazione dell'ambiente R2, eseguire esplicitamente `scripts/migrate_intelligence.ps1`. Serve la password admin locale. Riavviare `START_PAPER.bat`. Non avviare due processi sullo stesso ledger. Il backup R2 include lo schema `intel` quando presente. Per rollback fermare R2 e riaprire R1 dalla sua cartella con la configurazione precedente; il downgrade distruttivo dello schema è disabilitato. R1 non accetta lo smoke test di una revisione DB più recente, quindi per rollback verso ZIP R1 usare un ripristino isolato del dump pre-migrazione e verificare quanto raccolto dopo il backup prima di riallineare eventuali dati.
+R2 è in collaudo sullo Xeon. Lo ZIP del candidato con SHA-256 è nell’artifact `r2-windows-candidate` dei run [GitHub Actions](https://github.com/MatCuns/BTC-Trading-OS/actions) che completano il job frontend. Per migrare una macchina ancora su R1, eseguire backup e restore isolato prima di fermare R1. Estrarre il candidato in una nuova cartella, copiare la configurazione locale protetta e, dopo l'installazione dell'ambiente R2, eseguire esplicitamente `scripts/migrate_intelligence.ps1` con la password admin locale. Riavviare `START_PAPER.bat` usando una sola istanza per ledger. Il backup R2 include lo schema `intel` quando presente. Per tornare allo ZIP R1 dopo la migrazione, il suo smoke test richiede un database alla revisione R1. Usare un ripristino isolato del dump pre-migrazione e verificare quanto raccolto dopo il backup prima di riallineare eventuali dati.
 
 Per abilitare la modalità osservazione impostare `BTC_INTEL_ENABLED=true` in `.env` e riavviare. Usare **Intelligence** per vedere fonti, shadow e ritardi. Modalità fixture esclude connessioni di intelligence esterne. RSS iniziali sono Fed, BLS, BEA, BCE e Coinbase Status; endpoint non raggiungibili risultano degradati, senza fonti sostitutive implicite. La [lista di copertura finale](NEWS_SOURCES.md) riporta i connettori da collaudare e i profili X candidati; le fonti effettivamente attive sono visibili in Model quality and source health.
 
-Installare [Ollama per Windows](https://ollama.com/download/windows) se si desidera il modello. Con Ollama già avviato su loopback, eseguire:
+Ollama è già installato sullo Xeon. Su una nuova macchina è facoltativo e si può installare da [Ollama per Windows](https://ollama.com/download/windows). Il comando seguente scarica e valuta il default attuale del candidato (`qwen3:1.7b`) con Ollama avviato su loopback. La scelta del modello e delle impostazioni sullo Xeon è in corso.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup_ollama.ps1 -Pull -Benchmark
