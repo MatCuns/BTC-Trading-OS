@@ -82,6 +82,7 @@ jobs:
     env:
       BTC_DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/btc_browser
       BTC_FEED_MODE: fixture
+      BTC_INTEL_ENABLED: "true"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

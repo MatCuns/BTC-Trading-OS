@@ -1,0 +1,152 @@
+import {useEffect, useState} from 'react';
+import {number} from './model';
+
+type Evidence = {
+    expert: string;
+    availability: string;
+    score: number | null;
+    quality: number;
+    evidence_count: number;
+    horizon: string;
+    values: Record<string, string | number | null>;
+};
+type Document = {
+    id: string;
+    title: string;
+    source: string;
+    first_seen_at: string;
+    published_at: string | null;
+};
+type Intel = {
+    status: string;
+    mode: string;
+    asof_utc?: string;
+    clock_sessions?: string[];
+    reference_samples?: number;
+    regime?: Record<string, string>;
+    composite_score?: number | null;
+    coverage?: number;
+    calibration?: {status: string; n: number};
+    sources?: {source: string; state: string; errors: number; successes: number; detail: string}[];
+    inputs?: Record<string, string>;
+    experts?: Evidence[];
+    recent_news?: Document[];
+    recent_events?: {id: string; status: string; processed_at: string; extraction: {
+        directional_implication: string; quoted_claim: string; uncertainty_reason: string
+    } | null}[];
+    shadow?: {
+        raw_target: number;
+        suggested_target: number;
+        reason: string;
+        market_move_bps?: Record<string, number | null>;
+        event: {news_age_seconds: number; ingestion_delay_seconds: number;
+                processing_delay_seconds: number; priced_in_score: number | null} | null;
+    };
+};
+
+const label = (value: string) => value.replaceAll('_', ' ');
+const timestamp = (value: string | null | undefined) => value ? new Date(value).toLocaleString() : 'Unavailable';
+
+export function Intelligence() {
+    const [state, setState] = useState<Intel | null>(null);
+    const [offline, setOffline] = useState(false);
+
+    useEffect(() => {
+        let cancelled = false;
+        let timer: ReturnType<typeof setTimeout>;
+        const abort = new AbortController();
+        const update = async () => {
+            try {
+                const response = await fetch('/api/intelligence', {signal: abort.signal});
+                if (!response.ok) throw new Error('Request failed');
+                const result: Intel = await response.json();
+                if (!cancelled) {
+                    setState(result);
+                    setOffline(false);
+                }
+            } catch {
+                if (!cancelled) setOffline(true);
+            } finally {
+                if (!cancelled) timer = setTimeout(update, 5000);
+            }
+        };
+        void update();
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+            abort.abort();
+        };
+    }, []);
+
+    if (!state || state.status !== 'ready') {
+        return <section className="panel"><div className="panel-heading"><strong>Research mode</strong></div>
+            <p className="system-message">{offline ? 'Intelligence endpoint unavailable' : state?.status === 'disabled'
+                ? 'Intelligence is off. Set BTC_INTEL_ENABLED=true locally and restart.'
+                : state?.status === 'unavailable' ? 'Intelligence storage or scoring unavailable' : 'Waiting for first analysis'}</p>
+        </section>;
+    }
+
+    return <>
+        <section className="panel">
+            <div className="panel-heading"><strong>Shadow decision</strong><span className="tag">OBSERVATION ONLY</span></div>
+            {offline && <div className="notice inset">Connection lost. Showing the last received analysis.</div>}
+            <div className="details">
+                <div><span>As of</span><code>{timestamp(state.asof_utc)}</code></div>
+                <div><span>Reference samples</span><code>{state.reference_samples ?? 0} / 60</code></div>
+                <div><span>Clock sessions</span><code>{state.clock_sessions?.join(', ') || 'Outside configured sessions'}</code></div>
+                {Object.entries(state.regime ?? {}).map(([axis, value]) =>
+                    <div key={axis}><span>{label(axis)} regime</span><code>{label(value)}</code></div>)}
+                <div><span>Reference target</span><code>{number(state.shadow?.raw_target)}×</code></div>
+                <div><span>Suggested target</span><code>{number(state.shadow?.suggested_target)}×</code></div>
+                <div><span>Reason</span><code>{label(state.shadow?.reason ?? 'Unavailable')}</code></div>
+                {Object.entries(state.shadow?.market_move_bps ?? {}).map(([window, value]) =>
+                    <div key={window}><span>{window} move (bp)</span><code>{number(value)}</code></div>)}
+                {state.shadow?.event && <>
+                    <div><span>News age (min)</span><code>{number(state.shadow.event.news_age_seconds / 60, 1)}</code></div>
+                    <div><span>Acquisition delay (min)</span><code>{number(state.shadow.event.ingestion_delay_seconds / 60, 1)}</code></div>
+                    <div><span>Processing delay (s)</span><code>{number(state.shadow.event.processing_delay_seconds, 1)}</code></div>
+                    <div><span>Priced-in score (0–1)</span><code>{number(state.shadow.event.priced_in_score)}</code></div>
+                </>}
+                <div><span>Priced-in probability</span><code>Uncalibrated</code></div>
+            </div>
+        </section>
+        <section className="panel">
+            <div className="panel-heading"><strong>Factor intelligence</strong><span className="tag">COVERAGE {number((state.coverage ?? 0) * 100, 0)}%</span></div>
+            <div className="details">
+                <div><span>Composite research score</span><code>{number(state.composite_score)}</code></div>
+                {state.experts?.map(expert => <div key={expert.expert}>
+                    <span>{label(expert.expert)} · {label(expert.availability)}</span>
+                    <code>{number(expert.score)} · {expert.evidence_count} observations · {expert.horizon}</code>
+                </div>)}
+            </div>
+            {state.experts?.filter(expert => Object.keys(expert.values).length > 0).map(expert =>
+                <details className="inset" key={expert.expert}>
+                    <summary>{label(expert.expert)} evidence</summary>
+                    <div className="details">{Object.entries(expert.values).map(([key, value]) =>
+                        <div key={key}><span>{label(key)}</span><code>{value ?? 'Unavailable'}</code></div>)}</div>
+                </details>)}
+        </section>
+        <section className="panel">
+            <div className="panel-heading"><strong>Event timeline</strong></div>
+            {state.recent_news?.length ? <div className="timeline">
+                {state.recent_news.map(document => {
+                    const event = state.recent_events?.find(item => item.id === document.id);
+                    return <div key={document.id}><div>
+                        <strong>{document.title}</strong>
+                        <p>{label(document.source)} · Published {timestamp(document.published_at)} · Observed {timestamp(document.first_seen_at)}</p>
+                        {event && <p>{event.extraction?.directional_implication ?? event.status} · Analyzed {timestamp(event.processed_at)}</p>}
+                    </div></div>;
+                })}
+            </div> : <p className="system-message">No observations from configured news sources yet.</p>}
+        </section>
+        <section className="panel">
+            <div className="panel-heading"><strong>Model quality and source health</strong></div>
+            <div className="details">
+                <div><span>Calibration sample</span><code>{state.calibration?.n ?? 0} · {label(state.calibration?.status ?? 'unknown')}</code></div>
+                {Object.entries(state.inputs ?? {}).map(([key, value]) => <div key={key}><span>{label(key)}</span><code>{label(value)}</code></div>)}
+                {state.sources?.map(source => <div key={source.source}><span>{label(source.source)} · {source.state}</span>
+                    <code>{label(source.detail)} · {source.errors}/{source.errors + source.successes} calls failed</code></div>)}
+            </div>
+        </section>
+    </>;
+}

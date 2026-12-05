@@ -12,6 +12,7 @@ from urllib.parse import quote
 import psycopg
 from psycopg import sql
 from sqlalchemy import text
+from sqlalchemy.engine import make_url
 
 from btc_os.config import Settings
 from btc_os.domain import now
@@ -135,7 +136,6 @@ def database_setup(
 
 def backup(executable: str, restore: bool = False) -> None:
     settings = Settings()
-    from sqlalchemy.engine import make_url
 
     url = make_url(settings.database_url.get_secret_value())
     env = {**os.environ, "PGPASSWORD": url.password or ""}
@@ -158,6 +158,15 @@ def backup(executable: str, restore: bool = False) -> None:
             raise RuntimeError("Backup archive is unreadable")
         print(json.dumps({"archive_readable": True, "restore_to_database_tested": False}))
     else:
+        store = PostgresStore(settings.database_url.get_secret_value())
+        try:
+            with store.engine.connect() as conn:
+                include_intel = conn.execute(
+                    text("SELECT to_regnamespace('intel') IS NOT NULL")
+                ).scalar()
+        finally:
+            store.close()
+        intelligence_schema = ["-n", "intel"] if include_intel else []
         destination = settings.backup_root / ("paper-" + now().strftime("%Y%m%d-%H%M%S") + ".dump")
         result = subprocess.run(
             [
@@ -172,6 +181,7 @@ def backup(executable: str, restore: bool = False) -> None:
                 "system",
                 "-n",
                 "market",
+                *intelligence_schema,
                 "-f",
                 str(destination),
             ],
@@ -191,7 +201,6 @@ def restore_drill(executable: str) -> None:
     if not files:
         raise ValueError("No backup available")
     data = json.loads(input())
-    from sqlalchemy.engine import make_url
 
     url = make_url(settings.database_url.get_secret_value())
     admin = data["admin"]
@@ -257,6 +266,22 @@ def restore_drill(executable: str) -> None:
     )
 
 
+def migrate_intelligence() -> None:
+    data = json.loads(input())
+    url = make_url(Settings().database_url.get_secret_value())
+    if url.host not in {"localhost", "127.0.0.1"}:
+        raise ValueError("Administrative migration requires the local PostgreSQL instance")
+    elevated = url.set(username=data["admin"], password=data["password"])
+    result = subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
+        env={**os.environ, "BTC_DATABASE_URL": elevated.render_as_string(hide_password=False)},
+        capture_output=True,
+    )
+    if result.returncode:
+        raise RuntimeError("Intelligence migration failed. Check local PostgreSQL credentials.")
+    print('{"intel_migration":"complete","revision":"0002"}')
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -268,6 +293,7 @@ def main() -> None:
             "backup",
             "restore-check",
             "restore-drill",
+            "migrate-intel",
             "archive",
         ],
     )
@@ -279,6 +305,9 @@ def main() -> None:
             database_setup(config_path=Path(".env"), **data)
             print('{"database_setup": "complete"}')
             return
+        if args.command == "migrate-intel":
+            migrate_intelligence()
+            return
         if args.command == "restore-drill":
             restore_drill(args.executable)
             return
@@ -289,7 +318,7 @@ def main() -> None:
         store.ping()
         with store.engine.connect() as conn:
             revision = conn.execute(text("select version_num from alembic_version")).scalar()
-            if revision != "0001":
+            if revision != "0002":
                 raise RuntimeError("Unsupported database revision")
             if args.command == "archive":
                 directory = Settings().backup_root

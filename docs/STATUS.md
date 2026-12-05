@@ -12,7 +12,7 @@ Aggiornato il 25 ottobre 2026. Base letta: main `ca98d64ba03e654aa184c67e99428bf
 - START_PAPER.bat + wizard riprendibile, UPDATE_PAPER.bat, start/stop/health/doctor/verify, task al logon opzionale, backup e restore separato non distruttivo. Nessun prerequisito LLM.
 - CI Linux/Windows, PostgreSQL reale, restore, controlli Python e frontend, browser desktop/mobile. Workflow release con ZIP comprensivo di UI compilata e SHA-256, eseguito solo dopo i check su main.
 
-## Test e prove disponibili in questa revisione
+## Test e prove della release R1
 
 - Localmente: ruff, mypy, **23 test Python unitari**, TypeScript, **2 test Vitest**, build Vite e **2 test browser desktop/mobile** con backend di test esplicitamente in memoria. Due integrazioni PostgreSQL sono escluse solo dal test locale senza DB.
 - **CI PASS** sul codice `0992cd48ee719a72b83a79841df03012ee2b9b26`: [run 40213022097](https://github.com/MatCuns/BTC-Trading-OS/actions/runs/40213022097). **25 test Python su Linux/PostgreSQL 16 e 25 su Windows/PostgreSQL 17**, bootstrap riprendibile, privilegi minimi, backup con ruolo applicativo e restore completo isolato. Ruff/format/mypy PASS; 2 Vitest e 2 browser desktop/mobile con PostgreSQL reale PASS.
@@ -22,16 +22,19 @@ Aggiornato il 25 ottobre 2026. Base letta: main `ca98d64ba03e654aa184c67e99428bf
 
 ## Non verificato / limiti espliciti
 
-- Server Windows di Matteo, setup completo con installer e consensi OS, volumi/cluster PostgreSQL reali, backup fisico, GPU/CPU/RAM: **NOT TESTED**. Un runner Windows non è il server.
+- Server Windows di Matteo: installazione R1, feed OKX, ordini PAPER, inversione, riavvio e ripristino isolato confermati il 5 dicembre 2026. RAM disponibile con Storj riferita da Matteo. Test hardware prolungato, backup su supporto fisicamente separato e benchmark GPU/LLM ancora aperti.
 - Disponibilità dello strumento sul conto e demo, stop/margine/reduce-only effettivi exchange: NOT TESTED. Demo è una utility separata, non selezionabile dalla UI R1.
 - Funding incompleto se API non disponibile o durante downtime; no modello di liquidazione/coda/market impact. Fee ipotizzate, nessuna valutazione di rendimento della strategia.
 - data_root applicativo non trasferisce un cluster PostgreSQL esistente. Recovery unattended senza logon, gate LIVE e intelligence sono R3/R2.
-- Release installata sul server: **non confermata**.
+- Release installata sul server: **v0.1.0-paper**.
 
-## Prossima azione per Matteo
+## R2 Intelligence in sviluppo
 
-Scaricare lo ZIP dalla release `v0.1.0-paper` ed eseguire START_PAPER.bat sul server. Il workflow pubblica il tag/asset soltanto dopo i check su main; se la pubblicazione non è ancora conclusa, controllare la pagina Actions senza ricostruire R1. [Guida](START_HERE.md) e [collaudo](ACCEPTANCE.md). Nessuna PR da approvare.
+- Implementati collector RSS, acquisizione X opzionale con consenso e quota, deduplica esatta, timestamp, estrazione Ollama con schema e quarantena, storico PostgreSQL separato e dashboard Intelligence.
+- Implementata la [valutazione di timing e movimento già prezzato](prompts/02_R2_INTELLIGENCE.md#timing-delle-news-e-movimento-già-prezzato) in osservazione. L'audit registra il target di riferimento e la stima corretta. Nessuna decisione R2 viene inviata al broker. Probabilità ancora assente.
+- Contesto iniziale per macro, cross-asset, microstruttura, derivati, news e crypto breadth. FRED, X e feed macro strutturato restano opt-in. Esempi e fonti sono documentati in [OPERATIONS](OPERATIONS.md) e [OKX_COMPATIBILITY](OKX_COMPATIBILITY.md).
+- Prima del tag R2 restano collaudo sullo Xeon con Ollama, campione di replay/forward test, scoring e copertura dei provider da estendere, attribution avanzata e calibrazione con esiti storici. Nessun aggiornamento automatico della release R1.
 
 ## Handoff
 
-PR [#3](https://github.com/MatCuns/BTC-Trading-OS/pull/3), branch feat/r1-paper; ultimo commit applicativo verificato `0992cd48ee719a72b83a79841df03012ee2b9b26`, base main ca98d64. Questa revisione finale aggiorna solo la registrazione delle evidenze. L'agente verifica nuovamente HEAD e integra la propria PR dopo la CI finale; pubblicazione automatica dello ZIP dopo i gate su main. Installazione sul server non confermata. R2 non avviata. Vedere CHANGELOG, ARCHITECTURE, OPERATIONS e OKX_COMPATIBILITY.
+Il server continua a eseguire R1 PAPER mentre si verificano le modifiche R2 su GitHub. Il benchmark Ollama richiede il PC Windows; lo script e i campioni sintetici sono nel repository. L'avvio R2 è esplicito, con migrazione amministrativa separata. Il progetto rimane PAPER; le verifiche di DEMO e le funzioni operative LIVE appartengono a R3.

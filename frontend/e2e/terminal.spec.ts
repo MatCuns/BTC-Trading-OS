@@ -19,6 +19,15 @@ test('real backend state, navigation and accessible controls',async({page},info)
   await page.getByRole('button',{name:'Orders',exact:true}).click();
   await expect(page.getByRole('columnheader',{name:/client id/i})).toBeVisible();
   await expect(page.getByRole('cell',{name:/FIXTURE-BTC-LINEAR/}).first()).toBeVisible();
+  await page.getByRole('button',{name:'Intelligence',exact:true}).click();
+  if (process.env.BTC_INTEL_ENABLED === 'true') {
+    await expect(page.getByText('Shadow decision', {exact:true})).toBeVisible();
+    await expect(page.getByText('Uncalibrated', {exact:true})).toBeVisible();
+  } else {
+    await expect(page.getByText('Intelligence is off.',{exact:false})).toBeVisible();
+  }
+  await page.getByRole('button',{name:'Analytics',exact:true}).click();
+  await expect(page.getByText('Research and attribution')).toBeVisible();
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await expect(page.getByText('Runtime assumptions')).toBeVisible();
   await page.getByRole('button',{name:'Overview',exact:true}).click();

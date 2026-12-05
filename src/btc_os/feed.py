@@ -111,6 +111,8 @@ class MarketFeed:
             "queue_lag_ms": None,
             "funding_status": "unavailable",
         }
+        self.buy_contracts = Decimal(0)
+        self.sell_contracts = Decimal(0)
         self.message = "Starting public discovery"
         self.funding_start = now()
 
@@ -204,9 +206,15 @@ class MarketFeed:
                             await self.engine.tick(quote)
                         elif channel == "trades":
                             self.metrics["trade_count"] += 1
+                            size = Decimal(row["sz"])
                             self.metrics["trade_contracts"] = str(
-                                Decimal(self.metrics["trade_contracts"]) + Decimal(row["sz"])
+                                Decimal(self.metrics["trade_contracts"]) + size
                             )
+                            if self.engine.settings.intel_enabled:
+                                if row.get("side") == "buy":
+                                    self.buy_contracts += size
+                                elif row.get("side") == "sell":
+                                    self.sell_contracts += size
             finally:
                 funding_task.cancel()
                 await asyncio.gather(funding_task, return_exceptions=True)
