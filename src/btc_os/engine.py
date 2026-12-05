@@ -301,6 +301,8 @@ class TradingEngine:
                     {
                         "timestamp": quote.timestamp.isoformat(),
                         "price": str(quote.last),
+                        "instrument": quote.inst_id,
+                        "source": quote.source,
                         "equity": str(equity) if self.reconciled else None,
                     }
                 )

@@ -29,6 +29,7 @@ test('real backend state, navigation and accessible controls',async({page},info)
   await page.getByRole('button',{name:'Analytics',exact:true}).click();
   await expect(page.getByText('Research and attribution')).toBeVisible();
   await page.getByRole('button',{name:'Overview',exact:true}).click();
+  await expect(page.getByText('STORED PRICE HISTORY + LIVE TICKS')).toHaveCount(1);
   const priceChart = page.getByRole('img', {name:'Observed BTC price history'});
   await expect(priceChart).toBeVisible();
   await priceChart.hover();

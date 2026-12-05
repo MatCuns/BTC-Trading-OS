@@ -1,6 +1,7 @@
 # Changelog
 
 ## R2 Intelligence — candidato
+- Overview carica le quotazioni BTC salvate prima dell’avvio e unisce campioni SQL e tick live, senza riempire i buchi del feed.
 - Overview mostra segnali e storico allineato al grafico BTC; Markets mostra book, spread e confronto per fascia settimanale.
 - I riferimenti storici sono letti da PostgreSQL durante la sessione e il loro impatto è registrato nel target shadow.
 - Intelligence opt-in con fonti news/RSS, indicatori di contesto, estrazione Ollama, schema di audit PostgreSQL e pannello di osservazione.

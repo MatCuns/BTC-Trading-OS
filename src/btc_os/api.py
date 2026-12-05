@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from btc_os import __version__
+from btc_os.chart_history import ChartHistory
 from btc_os.config import Settings
 from btc_os.domain import Quote, TargetRequest, now
 from btc_os.engine import TradingEngine
@@ -34,6 +35,9 @@ def create_app(
     storage = store or PostgresStore(config.database_url.get_secret_value())
     engine = TradingEngine(config, storage)
     feed = MarketFeed(engine)
+    chart_history = (
+        ChartHistory(storage.market_chart) if isinstance(storage, PostgresStore) else None
+    )
 
     def market_sample() -> tuple[Quote | None, float, float, int]:
         return (
@@ -125,6 +129,20 @@ def create_app(
         if not intelligence or not instrument:
             return {"status": "waiting" if intelligence else "disabled", "history": []}
         return await intelligence.summary(instrument.inst_id)
+
+    @app.get("/api/market/history")
+    async def market_history() -> dict[str, Any]:
+        instrument = engine.ledger.instrument
+        if not chart_history or not instrument:
+            return {"status": "waiting", "points": []}
+        expected = "SYNTHETIC_FIXTURE" if config.feed_mode == "fixture" else "OKX_EEA_PUBLIC"
+        if instrument.source != expected or (
+            config.instrument_id
+            and expected == "OKX_EEA_PUBLIC"
+            and instrument.inst_id != config.instrument_id
+        ):
+            return {"status": "waiting", "points": []}
+        return await chart_history.read(instrument.inst_id, instrument.source)
 
     @app.get("/api/state")
     async def state() -> dict[str, Any]:

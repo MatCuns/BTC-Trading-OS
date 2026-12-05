@@ -144,3 +144,42 @@ def test_market_profile_sql_is_point_in_time():
     finally:
         writer.close()
         reader.close()
+
+
+@pytest.mark.skipif(
+    not os.environ.get("BTC_TEST_DATABASE_URL"), reason="Isolated PostgreSQL required"
+)
+def test_btc_chart_reads_stored_samples_after_new_store_start():
+    from datetime import UTC, datetime, timedelta
+
+    start = datetime(2026, 11, 6, 18, tzinfo=UTC)
+    instrument, source = "BTC-CHART-CI", "OKX_EEA_PUBLIC"
+    url = os.environ["BTC_TEST_DATABASE_URL"]
+    writer = PostgresStore(url)
+    try:
+        for i, price, market, provider in (
+            (12, "65000", instrument, source),
+            (14, "65100", instrument, source),
+            (29, "65200", instrument, source),
+            (28, "91000", "ANOTHER-MARKET", source),
+            (13, "1", instrument, "SYNTHETIC_FIXTURE"),
+        ):
+            stamp = start + timedelta(seconds=i)
+            item = quote(price, stamp=stamp).model_copy(
+                update={
+                    "inst_id": market,
+                    "source": provider,
+                    "ingest_time": stamp,
+                }
+            )
+            writer.event(item)
+    finally:
+        writer.close()
+
+    reader = PostgresStore(url)
+    try:
+        history = reader.market_chart(instrument, source, start, start + timedelta(minutes=1))
+        assert [row["price"] for row in history] == ["65100", "65200"]
+        assert datetime.fromisoformat(history[-1]["timestamp"]) == start + timedelta(seconds=29)
+    finally:
+        reader.close()

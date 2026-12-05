@@ -105,3 +105,8 @@ La calibrazione offline si esegue con `.venv\Scripts\python.exe scripts\intellig
 ### Overview e Markets del candidato R2
 
 Con `BTC_INTEL_ENABLED=true`, Overview aggiorna gli score a ogni ciclo di Intelligence, circa ogni minuto. Il cursore condiviso dei due grafici si può spostare anche con le frecce. Gli score mostrano la pressione direzionale e non sono probabilità. Markets mostra il book attuale e il confronto con lo storico SQL. Le settimane con campioni mancanti o con sessioni diverse sono escluse. Se lo storico non copre almeno tre settimane omologhe, la dashboard mostra copertura insufficiente e il profilo non forza FLAT. Per passare da un precedente candidato R2 già a revisione 0002 basta sostituire i file in una nuova cartella con la procedura ZIP; la revisione del database non cambia.
+
+
+### Grafico BTC dopo avvio o riavvio
+
+Overview recupera fino a un’ora di quotazioni esistenti in PostgreSQL quando apri il grafico. I buchi senza quotazioni salvate restano vuoti e le finestre 5M, 15M e 1H usano lo stesso asse temporale degli score. Non serve alcuna migrazione aggiuntiva. Se il grafico mostra solo tick live e segnala che lo storico è indisponibile, controlla il servizio PostgreSQL locale e la sorgente dei dati.

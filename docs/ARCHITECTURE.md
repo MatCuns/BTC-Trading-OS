@@ -60,3 +60,8 @@ Il worker Intelligence confronta una finestra di cinque ritorni al minuto con fi
 Per ogni finestra usa la mediana dello spread e delle size al miglior bid/ask, e la volatilità realizzata come radice della somma dei rendimenti logaritmici al quadrato in bp. Richiede almeno 20 finestre valide per settimana e tre settimane comparabili. Il profilo registra il target shadow prima e dopo l'applicazione delle soglie sperimentali (spread ≥2×, volatilità ≥2,5×, size bid/ask <40% del tipico). Il ledger conserva lo score e la motivazione senza modificare il percorso di esecuzione.
 
 Per gli score si normalizza il peso di ciascun fattore per la qualità osservata e il totale dei pesi effettivamente disponibili. LONG e SHORT sono somme dei contributi positivi e negativi in valore assoluto, e la loro differenza è il punteggio netto. In Overview il grafico BTC e la traccia score usano lo stesso asse temporale e cursore. I campioni dello score sono storici dal momento in cui Intelligence è attiva, e le lacune rimangono visibili.
+
+
+### Storico del grafico BTC
+
+Overview legge fino a 61 minuti di quotazioni del medesimo strumento e feed da `market.event`. `/api/market/history` restituisce l’ultima quotazione osservata di ogni intervallo da 15 secondi e mantiene una cache limitata, aggiornata per differenza. La dashboard unisce i campioni ai tick della sessione e interrompe la traccia quando mancano osservazioni per più di 30 secondi. Equity e benchmark continuano a usare lo storico della sessione. Gli score R2 restano nello schema `intel` e sono disponibili solo da quando Intelligence li ha calcolati.

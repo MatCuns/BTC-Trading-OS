@@ -7,7 +7,7 @@ export interface State {
   equity:string|null; unrealized_pnl:string|null; notional:string|null; leverage:string|null; drawdown:string|null;
   feed_age_seconds:number|null; risk_flags:string[]; reason:string;
   orders:Row[]; fills:Row[]; decisions:Row[];
-  history:{timestamp:string;price:string;equity:string}[];
+  history:{timestamp:string;price:string;equity:string|null;instrument?:string;source?:string}[];
   assumptions:Record<string,string>;
   system:{version:string;uptime_seconds:number;database:boolean;reconciled:boolean;feed_message:string;feed:Record<string,unknown>};
 }

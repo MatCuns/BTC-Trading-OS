@@ -1,5 +1,6 @@
 import hashlib
 import json
+from datetime import datetime
 from typing import Any, Protocol
 
 from sqlalchemy import (
@@ -242,6 +243,34 @@ class PostgresStore:
                 )
             ).all()
             return row[0], [o[0] for o in orders]
+
+    def market_chart(
+        self, instrument: str, source: str, start: datetime, end: datetime
+    ) -> list[dict[str, str]]:
+        # Indexed seeks return one observed price per bucket without loading the raw ticks.
+        statement = text("""
+            SELECT q.timestamp, q.payload ->> 'last' AS price
+            FROM generate_series(CAST(:start AS timestamptz) + interval '15 seconds',
+                CAST(:end AS timestamptz), interval '15 seconds') AS sample(boundary)
+            CROSS JOIN LATERAL (
+                SELECT timestamp, payload FROM market.event
+                WHERE timestamp >= boundary - interval '15 seconds'
+                    AND timestamp < boundary AND ingest_time <= :end
+                    AND source = :source AND payload ->> 'inst_id' = :instrument
+                ORDER BY timestamp DESC, ingest_time, dedupe_hash LIMIT 1
+            ) AS q
+            ORDER BY q.timestamp
+        """)
+        with self.engine.begin() as conn:
+            conn.execute(text("SET LOCAL statement_timeout = '2s'"))
+            rows = conn.execute(
+                statement, {"instrument": instrument, "source": source, "start": start, "end": end}
+            )
+            return [
+                {"timestamp": stamp.isoformat(), "price": price}
+                for stamp, price in rows
+                if price is not None
+            ]
 
     def event(self, quote: Quote) -> None:
         payload = quote.model_dump(mode="json")
