@@ -373,7 +373,7 @@ class Intelligence:
     async def breadth(self, client: httpx.AsyncClient) -> None:
         stamp = now()
         values: dict[str, float | int | str | None] = {}
-        for inst in ("ETH-BTC", "USDT-USDC"):
+        for inst in ("ETH-BTC", "USDC-USDT"):
             try:
                 row = (await self.public(client, "/api/v5/market/ticker", {"instId": inst}))[0]
                 if row["instId"] != inst or abs(stamp.timestamp() - int(row["ts"]) / 1000) > 60:
@@ -389,7 +389,7 @@ class Intelligence:
             self.last_eth_btc = (stamp, eth_btc)
             if previous and stamp - previous[0] <= timedelta(minutes=3):
                 values["eth_btc_change_bps"] = (eth_btc / previous[1] - 1) * 10000
-        stable = values.get("USDT-USDC")
+        stable = values.get("USDC-USDT")
         if isinstance(stable, float):
             values["stablecoin_relative_deviation_bps"] = (stable - 1) * 10000
         self.context["crypto_breadth"] = Signal(

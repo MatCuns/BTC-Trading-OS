@@ -52,6 +52,8 @@ L'intelligence riusa il REST pubblico EEA su `https://eea.okx.com` e il connetto
 
 - `/api/v5/public/open-interest`, `/api/v5/public/funding-rate`, `/api/v5/public/mark-price` interrogano l'ID X-Perp già scoperto da R1. Il differenziale last/mark è separato dalla basis spot.
 - `/api/v5/market/books` campiona i primi cinque livelli. L'imbalance di eseguiti usa `side` dal canale trades già sottoscritto.
-- `/api/v5/market/ticker` prova ETH-BTC e USDT-USDC come contesto, senza cambiare l'asset eseguito. Il rapporto fra stablecoin non misura il peg in USD.
+- `/api/v5/market/ticker` prova ETH-BTC e USDC-USDT come contesto, senza cambiare l'asset eseguito. Il rapporto fra stablecoin non misura il peg in USD.
 
 Riferimento [API EEA v5](https://my.okx.com/docs-v5/en/). Nessuna credenziale, verifica di conto o funzione d'ordine aggiunta. Compatibilità dei campi opzionali sul feed effettivo da verificare individualmente.
+
+Probe pubblico puntuale, 5 dicembre 2026: il prodotto EEA `BTC-USD_UM_XPERP-310404` ha restituito codice 0 e i campi attesi per depth, open interest, funding indicativo e mark. I ticker ETH-BTC e USDC-USDT hanno risposto con codice 0. USDT-USDC ha restituito 51001 e non viene richiesto. È una prova puntuale dalla rete di sviluppo; la stabilità sullo Xeon resta da misurare.
