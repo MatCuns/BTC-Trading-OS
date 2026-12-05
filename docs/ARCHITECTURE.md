@@ -1,6 +1,6 @@
-# Architettura R1 — INTERNAL_PAPER
+# Architettura — INTERNAL_PAPER e R2 Intelligence
 
-Un processo Python 3.12/FastAPI gestisce feed, motore PAPER, rischio e API/WebSocket; PostgreSQL è il secondo servizio. React/TypeScript viene compilato e servito staticamente da FastAPI. Nessun Node persistente, Docker o WSL richiesto sul server. Ollama e intelligence restano R2.
+Un processo Python 3.12/FastAPI gestisce feed, motore PAPER, rischio e API/WebSocket; PostgreSQL è il secondo servizio. React/TypeScript viene compilato e servito staticamente da FastAPI. Nessun Node persistente, Docker o WSL richiesto sul server. Il candidato R2 aggiunge un task Intelligence facoltativo e può usare Ollama come servizio locale separato.
 
 ## Confini e componenti
 

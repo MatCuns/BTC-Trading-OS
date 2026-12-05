@@ -1,6 +1,12 @@
 # Stato del progetto
 
-Aggiornato il 5 dicembre 2026. R1 PAPER è installata sullo Xeon. Il candidato R2 è in `main` dalla [PR #7](https://github.com/MatCuns/BTC-Trading-OS/pull/7); il tag R2 e il collaudo del candidato sullo Xeon restano aperti.
+Aggiornato il 5 dicembre 2026. La fase attuale è **R2 Intelligence in collaudo PAPER**. R1 `v0.1.0-paper` è la release stabile e il core è stato provato sullo Xeon. Il candidato R2 è su `main` e ha già girato sullo stesso server.
+
+| Fase | Stato | Evidenza |
+| --- | --- | --- |
+| R1 PAPER | Release pubblicata; collaudo del core sullo Xeon eseguito | Avvio, quotazioni OKX, ordini simulati, inversione, riavvio e restore isolato confermati il 5 dicembre. Dettagli in [ACCEPTANCE](ACCEPTANCE.md). |
+| R2 Intelligence | Candidato PAPER sullo Xeon; validazione in corso | Quotazioni OKX, dashboard R2 e primi eventi RSS osservati; modello locale in benchmark. Modifiche in [PR #7](https://github.com/MatCuns/BTC-Trading-OS/pull/7), [PR #8](https://github.com/MatCuns/BTC-Trading-OS/pull/8) e piano fonti in [PR #10](https://github.com/MatCuns/BTC-Trading-OS/pull/10). |
+| R3 Operations | Pianificata | Recovery unattended, verifiche DEMO e gate operativi LIVE. [Roadmap R3](prompts/03_R3_OPERATIONS.md). |
 
 ## Implementato
 
@@ -22,21 +28,21 @@ Aggiornato il 5 dicembre 2026. R1 PAPER è installata sullo Xeon. Il candidato R
 
 ## Non verificato / limiti espliciti
 
-- Server Windows di Matteo: installazione R1, feed OKX, ordini PAPER, inversione, riavvio e ripristino isolato confermati il 5 dicembre 2026. RAM disponibile con Storj riferita da Matteo. Test hardware prolungato, backup su supporto fisicamente separato e benchmark GPU/LLM ancora aperti.
+- Matteo ha riferito RAM disponibile durante le prove con Storj attivo. Test hardware prolungato, backup su supporto fisicamente separato e benchmark GPU/LLM ancora aperti.
 - Disponibilità dello strumento sul conto e demo, stop/margine/reduce-only effettivi exchange: NOT TESTED. Demo è una utility separata, non selezionabile dalla UI R1.
 - Funding incompleto se API non disponibile o durante downtime; no modello di liquidazione/coda/market impact. Fee ipotizzate, nessuna valutazione di rendimento della strategia.
-- data_root applicativo non trasferisce un cluster PostgreSQL esistente. Recovery unattended senza logon, gate LIVE e intelligence sono R3/R2.
-- Release R1 collaudata sul server: **v0.1.0-paper**. Il candidato R2 è in collaudo sullo Xeon.
+- data_root applicativo non trasferisce un cluster PostgreSQL esistente.
 
 ## R2 Intelligence in collaudo
 
 - Implementati collector RSS, acquisizione X opzionale con consenso e quota, deduplica esatta e timestamp originale protetto sulle ripubblicazioni con lo stesso URL, timestamp, estrazione Ollama con schema e quarantena, storico PostgreSQL separato e dashboard Intelligence.
-- Implementata la [valutazione di timing e movimento già prezzato](prompts/02_R2_INTELLIGENCE.md#timing-delle-news-e-movimento-già-prezzato) in osservazione. L'audit registra il target di riferimento e la stima corretta. Nessuna decisione R2 viene inviata al broker. Probabilità ancora assente.
+- Implementata la [valutazione di timing e movimento già prezzato](prompts/02_R2_INTELLIGENCE.md#timing-delle-news-e-movimento-già-prezzato) in osservazione. L'audit registra ritardo di acquisizione, movimento del prezzo, score euristico e target prima e dopo il filtro, quando i dati necessari sono disponibili. Il target è solo shadow. La probabilità in dashboard resta `Uncalibrated`.
 - Contesto iniziale per macro, cross-asset, microstruttura, derivati, news e crypto breadth. FRED, X e feed macro strutturato restano opt-in. Esempi e fonti sono documentati in [OPERATIONS](OPERATIONS.md) e [OKX_COMPATIBILITY](OKX_COMPATIBILITY.md).
-- Overview mostra pressione LONG/SHORT, contributi effettivi per fattore, freschezza delle fonti e storico allineato al prezzo. Markets mostra book e confronto con lo stesso giorno e ora locale delle settimane passate. Il nuovo profilo influisce solo sul target shadow e ne registra il prima/dopo.
-- La [lista di copertura news finale](NEWS_SOURCES.md) elenca testate crypto, fonti ufficiali e whitelist X per crypto e aziende AI. Le integrazioni nuove restano da collaudare e attivare.
-- Prima del tag R2 restano collaudo sullo Xeon con Ollama, campione di replay/forward test, scoring e copertura dei provider da estendere, attribution avanzata e calibrazione con esiti storici. Nessun aggiornamento automatico della release R1.
+- Overview mostra pressione LONG/SHORT, contributi per fattore, freschezza delle fonti e storico degli score allineato al grafico della sessione. Markets confronta spread, volatilità e quantità al miglior bid e ask con lo stesso giorno e ora locale delle settimane passate. Il profilo richiede almeno tre settimane comparabili e registra il target shadow prima e dopo il filtro.
+- La [copertura news](NEWS_SOURCES.md) riporta i feed configurati, le prove dei feed candidati e la whitelist X proposta. Il parser ha acquisito il comunicato OpenAI–Anthropic di prova; l'associazione automatica di articoli riscritti su domini diversi resta da validare e implementare.
 
-## Handoff
+## Prossimi passi della fase R2
 
-Sul server è stato avviato il candidato R2 in PAPER con quotazioni OKX e primi eventi RSS osservati. Il benchmark Ollama sul PC Windows resta da completare; lo script e i campioni sintetici sono nel repository. L'avvio R2 è esplicito, con migrazione amministrativa separata. Il progetto rimane PAPER; le verifiche di DEMO e le funzioni operative LIVE appartengono a R3.
+1. **In parallelo al benchmark:** collaudare le fonti candidate già in roadmap, il collegamento tra copie dello stesso evento e il replay con prezzo e timestamp disponibili all'epoca. Usare il caso OpenAI–Anthropic come prova di copertura e uno shock sintetico separato per il caso di ingresso tardivo.
+2. **Dopo il benchmark:** scegliere modello e configurazione e verificare sullo Xeon qualità dell'estrazione, latenza e risorse con il candidato PAPER e Storj attivi.
+3. **Prima del tag R2:** completare replay e forward test, copertura e scoring dei fattori, attribuzione dei contributi e validazione cronologica fuori campione prima di esporre una probabilità calibrata. I criteri sono nel [prompt R2](prompts/02_R2_INTELLIGENCE.md).

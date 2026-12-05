@@ -6,11 +6,11 @@
   <a href="docs/START_HERE.md"><strong>Start here</strong></a> ·
   <a href="docs/STATUS.md"><strong>Project status</strong></a> ·
   <a href="docs/ARCHITECTURE.md"><strong>Architecture</strong></a> ·
-  <a href="docs/prompts/01_R1_PAPER.md"><strong>Build with Astra</strong></a>
+  <a href="docs/prompts/02_R2_INTELLIGENCE.md"><strong>R2 roadmap</strong></a>
 </p>
 
 <p align="center">
-  <img alt="Stage: R1 PAPER" src="https://img.shields.io/badge/stage-R1_PAPER-4fe0b6?style=flat-square" />
+  <img alt="Stage: R2 Intelligence candidate" src="https://img.shields.io/badge/stage-R2_Intelligence_candidate-4fe0b6?style=flat-square" />
   <img alt="Platform target: Windows" src="https://img.shields.io/badge/platform-Windows-56c7ff?style=flat-square" />
   <img alt="Initial mode: PAPER" src="https://img.shields.io/badge/initial_mode-PAPER-4fe0b6?style=flat-square" />
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-a6b7d0?style=flat-square" /></a>
@@ -22,7 +22,7 @@
 
 The target: a Windows server that collects data around the clock, trades in a realistic internal paper environment, explains each decision and remains observable through a React dashboard. Local AI structures news and events; deterministic code owns orders, accounting and risk.
 
-> **Current state — R1 internal PAPER.** The backend, PostgreSQL ledger, React UI, independent risk engine and guided Windows setup are implemented. Download the verified PAPER release and launch `START_PAPER.bat`. The owner’s Windows server still requires local acceptance. The illustration below remains a design concept. [Actual status and limits →](docs/STATUS.md)
+> **Current stage — R2 Intelligence in PAPER validation.** R1 `v0.1.0-paper` was installed and exercised on the Windows server with live OKX quotes, simulated orders, a restart and an isolated PostgreSQL restore. The R2 candidate has also run on that server with live quotes and initial RSS events. The local model benchmark is underway, and news replay and calibration remain open. [Current status and next steps →](docs/STATUS.md)
 
 ## The terminal we are building
 
@@ -37,43 +37,42 @@ The target: a Windows server that collects data around the clock, trades in a re
 | Market & execution | Intelligence & research | Operations & visibility |
 | :--- | :--- | :--- |
 | OKX regional REST/WebSocket adapters | Macro, cross-asset and crypto context | React + TypeScript terminal |
-| Internal paper broker on live prices | News and authorized social collectors | Orders, positions and decision audit |
+| Internal paper broker on live prices | RSS and optional authorized X collection | Orders, positions and decision audit |
 | Long / short / flat target exposure | Local Ollama structured extraction | Equity, drawdown and cost analytics |
 | Idempotent orders and reconciliation | Provenance, freshness and deduplication | Process, feed and backup health |
 | Independent exposure and loss limits | Versioned scores and model evaluation | Windows startup and crash recovery |
-
-*The table combines the installed R1 baseline, the R2 candidate and planned R3 work. See [STATUS](docs/STATUS.md) for what has been verified.*
 
 ## The architecture
 
 ```mermaid
 flowchart TD
     M["OKX market feeds"] --> C["Market collector"]
-    N["Authorized news and macro sources"] --> I["Collectors and local Ollama"]
-    C --> D["Deterministic decision engine"]
-    I --> D
+    N["Authorized news and macro sources"] --> I["R2 collectors and optional Ollama"]
+    C --> D["PAPER decision engine"]
+    C --> S["R2 shadow evaluation"]
+    I --> S
     D --> R["Independent risk engine"]
-    R --> B["Environment-specific broker"]
+    R --> B["Internal PAPER broker"]
     B --> P["PostgreSQL ledger and audit"]
     C --> P
-    I --> P
+    S --> P
     P --> U["FastAPI and React terminal"]
 ```
 
-The LLM cannot issue orders, execute shell commands or access trading secrets. A slow intelligence queue must not delay protective position management. PAPER, DEMO and LIVE use separate execution and accounting contexts.
+R2 writes its suggested target and reasoning to the audit trail for comparison. The PAPER broker takes its instructions from the existing deterministic engine and independent risk controls.
 
 ## From first simulation to evaluated live capability
 
 | Milestone | What it delivers | Current state |
 | :--- | :--- | :--- |
 | **Foundation** | Repository identity, documentation, handoff and autonomous development instructions | Available |
-| **R1 · Paper core** | Live public feed, internal broker, ledger, risk controls, first UI and guided Windows setup | Implemented; server acceptance pending |
-| **R2 · Intelligence** | Optional local AI, collectors, shadow scores, weekly market profiles and research views | Candidate on main; server validation and calibration pending |
+| **R1 · Paper core** | Live public feed, internal broker, ledger, risk controls, first UI and guided Windows setup | Published as `v0.1.0-paper`; core checks passed on the Windows server |
+| **R2 · Intelligence** | Optional local AI, collectors, shadow scores, weekly market profiles and research views | Candidate on `main` under local PAPER validation; model selection, news coverage and calibration open |
 | **R3 · Operations** | Recovery, reconciliation, verified regional adapter and explicit live-readiness gates | Planned |
 
 Development agents are authorized to implement, verify and merge their own requested changes. Passing applicable checks is required; a merge does not automatically deploy software to the server or activate real-money trading.
 
-## Start PAPER — one launcher
+## Start PAPER on a new Windows machine
 
 Download **BTC-Quant-OS-v0.1.0-paper.zip** from the [PAPER release](https://github.com/MatCuns/BTC-Trading-OS/releases/tag/v0.1.0-paper), extract it on Windows, then double-click **START_PAPER.bat**.
 
@@ -81,20 +80,20 @@ The wizard checks Python 3.12 and PostgreSQL, points to official installers wher
 
 [Guida per Matteo →](docs/START_HERE.md) · [Server operations →](docs/OPERATIONS.md) · [Acceptance gates →](docs/ACCEPTANCE.md)
 
-For development, read [AGENTS](AGENTS.md) and [STATUS](docs/STATUS.md). R2 is available as a candidate. Overview combines PAPER controls with timestamp-aligned directional scores. Markets shows the live top of book and compares it with matching PostgreSQL history. Use the existing R1 release for the installed baseline and the R2 candidate only for controlled acceptance.
+If you already run the R2 candidate, use [START_HERE](docs/START_HERE.md) to resume validation. Overview shows PAPER controls and timestamp-aligned directional scores. Markets shows the live top of book and compares it with the same weekday and local time slot in PostgreSQL.
 
 ## Built around the hardware already available
 
 | Component | Initial design target |
 | :--- | :--- |
 | Host | Windows x64 · Intel Xeon E3-1220 v3 · 16 GB DDR3 |
-| Local model | Ollama `qwen3:1.7b` · one request at a time · short validated JSON |
+| Local model | Current candidate default: Ollama `qwen3:1.7b` · one request at a time · validated JSON |
 | GPU | GTX 1050 Ti 4 GB · actual offload and latency to be measured |
 | Storage | Existing 128 GB system SSD + mirrored HDD data volume |
 | Stack | Python 3.12 · FastAPI · PostgreSQL · React · TypeScript |
 | Access | Localhost dashboard through Chrome Remote Desktop |
 
-No mandatory Docker, WSL, new GPU or paid social feed. The chosen model is a starting configuration to benchmark, not a promise of accuracy or latency.
+No mandatory Docker, WSL, new GPU or paid social feed. Final model selection and configuration depend on the Windows benchmark.
 
 ## Engineering principles
 
