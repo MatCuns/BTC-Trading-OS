@@ -263,3 +263,19 @@ async def test_shadow_uses_separate_persistence_and_leaves_paper_untouched():
             event_store.close()
     finally:
         intel.close()
+
+
+async def test_episode_attribution_counts_closed_round_trip_after_fees(engine):
+    from btc_os.domain import TargetRequest
+    from btc_os.intel.research import attribution
+
+    await engine.target(TargetRequest(client_id="intelOpen", target="0.15"))
+    await engine.tick(quote("65100"))
+    await engine.target(TargetRequest(client_id="intelClose", target="0"))
+    result = attribution(engine.ledger)
+    assert result["n_closed"] == 1
+    assert result["win_rate"] in {0, 1}
+    cohort = result["pnl_by_utc_hour"]
+    assert sum(row["net"] for row in cohort.values()) == pytest.approx(
+        float(engine.ledger.account.realized_pnl - engine.ledger.account.fees)
+    )

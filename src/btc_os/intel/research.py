@@ -4,10 +4,12 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 from statistics import mean, stdev
 from typing import Any
 
 from btc_os.domain import Ledger
+from btc_os.intel.context import sessions
 
 MIN_MINUTES = 30
 
@@ -73,6 +75,85 @@ def calibration_report(rows: Sequence[Outcome]) -> dict[str, Any]:
     }
 
 
+@dataclass
+class TradeEpisode:
+    start: datetime
+    side: str
+    realized: Decimal = Decimal(0)
+    fees: Decimal = Decimal(0)
+
+
+def completed_episodes(ledger: Ledger) -> list[dict[str, Any]] | None:
+    orders = {item.client_id: item for item in ledger.orders}
+    fills = sorted(ledger.fills, key=lambda fill: fill.timestamp)
+    if any(fill.client_id not in orders for fill in fills):
+        return None
+    deltas = [
+        fill.quantity if orders[fill.client_id].side == "buy" else -fill.quantity for fill in fills
+    ]
+    if sum(deltas, Decimal(0)) != ledger.account.quantity:
+        return None  # The bounded ledger window starts in the middle of a position.
+    quantity = Decimal(0)
+    episode: TradeEpisode | None = None
+    completed: list[dict[str, Any]] = []
+    for fill, delta in zip(fills, deltas, strict=True):
+        if not quantity:
+            episode = TradeEpisode(fill.timestamp, "long" if delta > 0 else "short")
+        if episode is None or quantity * (quantity + delta) < 0:
+            return None  # A reversal must produce distinct closing and opening fills.
+        quantity += delta
+        episode.realized += fill.realized_pnl
+        episode.fees += fill.fee
+        if not quantity:
+            pnl = episode.realized - episode.fees
+            completed.append(
+                {
+                    "start": episode.start.isoformat(),
+                    "closed": fill.timestamp.isoformat(),
+                    "side": episode.side,
+                    "net_before_funding": float(pnl),
+                    "fee": float(episode.fees),
+                    "duration_seconds": (fill.timestamp - episode.start).total_seconds(),
+                }
+            )
+    return completed
+
+
+def attribution(ledger: Ledger) -> dict[str, Any]:
+    episodes = completed_episodes(ledger)
+    if episodes is None:
+        return {"coverage": "insufficient_fill_history"}
+    winners = [row["net_before_funding"] for row in episodes if row["net_before_funding"] > 0]
+    losers = [-row["net_before_funding"] for row in episodes if row["net_before_funding"] < 0]
+    hours: dict[str, dict[str, float | int]] = {}
+    days: dict[str, dict[str, float | int]] = {}
+    groups: dict[str, dict[str, float | int]] = {}
+    for row in episodes:
+        dt = datetime.fromisoformat(row["closed"])
+        cohort = " / ".join(sessions(dt)) or "Outside sessions"
+        for table, key in (
+            (hours, dt.strftime("%H:00")),
+            (days, dt.strftime("%a")),
+            (groups, cohort),
+        ):
+            cell = table.setdefault(key, {"n": 0, "net": 0.0})
+            cell["n"] += 1
+            cell["net"] += row["net_before_funding"]
+    return {
+        "coverage": "bounded_session_ledger",
+        "n_closed": len(episodes),
+        "win_rate": len(winners) / len(episodes) if episodes else None,
+        "profit_factor": sum(winners) / sum(losers) if losers else None,
+        "payoff_ratio": mean(winners) / mean(losers) if winners and losers else None,
+        "mean_holding_seconds": mean(row["duration_seconds"] for row in episodes)
+        if episodes
+        else None,
+        "pnl_by_utc_hour": hours,
+        "pnl_by_utc_weekday": days,
+        "pnl_by_clock_session": groups,
+    }
+
+
 def observed_metrics(
     history: Sequence[dict[str, Any]], ledger: Ledger, round_trip_cost: float
 ) -> dict[str, Any]:
@@ -83,6 +164,7 @@ def observed_metrics(
     points = list(minute.values())
     result: dict[str, Any] = {
         "return_sample_minutes": len(points),
+        "completed_trade_attribution": attribution(ledger),
         "fee_total": float(ledger.account.fees),
         "funding_total": float(ledger.account.funding),
         "realized_gross": float(ledger.account.realized_pnl),
@@ -96,6 +178,7 @@ def observed_metrics(
         "sortino_per_minute": None,
         "historical_var95_per_minute": None,
         "historical_es95_per_minute": None,
+        "observed_return_to_drawdown": None,
     }
     if len(points) < 2:
         return result
@@ -119,6 +202,8 @@ def observed_metrics(
         "observed_max_drawdown": worst,
         "consecutive_minute_returns": len(values),
     }
+    if worst and equity[0] > 0:
+        result["observed_return_to_drawdown"] = (equity[-1] / equity[0] - 1) / worst
     if len(values) >= MIN_MINUTES:
         deviation = stdev(values)
         downside = math.sqrt(mean(min(0, v) ** 2 for v in values))

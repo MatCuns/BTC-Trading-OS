@@ -52,7 +52,7 @@ class IntelStore:
         else:
             stmt = stmt.on_conflict_do_nothing(index_elements=[table.c.id])
         with self.engine.begin() as conn:
-            return conn.execute(stmt).rowcount == 1
+            return conn.scalar(stmt.returning(table.c.id)) is not None
 
     def add_documents(self, documents: list[Document]) -> None:
         if documents:

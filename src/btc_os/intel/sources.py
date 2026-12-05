@@ -45,7 +45,7 @@ def normalize(text: str) -> str:
 
 def canonical_link(url: str, hosts: tuple[str, ...]) -> str | None:
     try:
-        split = urlsplit(url)
+        split = urlsplit(url.strip())
         if split.scheme != "https" or split.netloc.lower() not in hosts:
             return None
         query = urlencode(

@@ -1,3 +1,3 @@
-"""BTC Quant OS. R1 has no live execution route."""
+"""BTC Quant OS. PAPER has no live execution route."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0.dev0"
