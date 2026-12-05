@@ -7,7 +7,18 @@ from uuid import uuid4
 
 from btc_os.brokers import InternalPaperBroker
 from btc_os.config import Settings
-from btc_os.domain import Account, Instrument, Ledger, Order, Quote, TargetRequest, now
+from btc_os.domain import (
+    Account,
+    Instrument,
+    Ledger,
+    NewsEvent,
+    NewsInput,
+    Order,
+    Quote,
+    TargetRequest,
+    now,
+)
+from btc_os.entry_timing import NEWS_RETENTION, assess_entry
 from btc_os.risk import RiskEngine, RiskRejected
 from btc_os.storage import Store
 
@@ -117,7 +128,14 @@ class TradingEngine:
     def pending(self) -> list[Order]:
         return [o for o in self.ledger.orders if o.status in {"OPEN", "PARTIAL", "UNKNOWN"}]
 
-    def decision(self, action: str, reason: str, client_id: str = "") -> str:
+    def decision(
+        self,
+        action: str,
+        reason: str,
+        client_id: str = "",
+        *,
+        entry_timing: dict[str, Any] | None = None,
+    ) -> str:
         decision_id = uuid4().hex
         self.ledger.decisions.append(
             {
@@ -129,11 +147,117 @@ class TradingEngine:
                 "client_id": client_id,
             }
         )
+        if entry_timing is not None:
+            self.ledger.decisions[-1]["entry_timing"] = entry_timing
         self.ledger.decisions = self.ledger.decisions[-500:]
         self.reason = reason
         return decision_id
 
-    def _target(self, request: TargetRequest, reverse_open: bool = False) -> list[Order]:
+    async def record_news(self, event: NewsInput) -> NewsEvent:
+        async with self.lock:
+            if not self.settings.entry_timing_enabled:
+                raise RiskRejected("Entry timing is disabled")
+            if not self.persistence_ok or not self.reconciled:
+                raise RiskRejected("Persistence unknown: restart to reconcile")
+            if not self.ledger.instrument or event.inst_id != self.ledger.instrument.inst_id:
+                raise RiskRejected("News instrument must match the validated PAPER instrument")
+            received = now()
+            active = [
+                item
+                for item in self.ledger.news_events
+                if received - NEWS_RETENTION < item.published_at
+            ]
+            for item in active:
+                if item.event_id == event.event_id and item.inst_id == event.inst_id:
+                    return item
+            if not received - NEWS_RETENTION < event.published_at <= received:
+                raise RiskRejected("News publication time must be within the previous 24 hours")
+            if len(active) >= 64:
+                raise RiskRejected("Active news event limit reached")
+            item = NewsEvent(**event.model_dump(), first_seen_at=received)
+            before = self.ledger.model_copy(deep=True)
+            self.ledger.news_events = [*active, item]
+            self.commit(before)
+            return item
+
+    async def news_assessment(self, event_id: str) -> dict[str, Any]:
+        async with self.lock:
+            stamp = now()
+            quote, instrument = self.quote, self.ledger.instrument
+            if not self.settings.entry_timing_enabled:
+                raise RiskRejected("Entry timing is disabled")
+            if (
+                not self.reconciled
+                or not quote
+                or not instrument
+                or quote.inst_id != instrument.inst_id
+                or not 0 <= (stamp - quote.timestamp).total_seconds() <= self.settings.stale_seconds
+            ):
+                raise RiskRejected("Fresh validated PAPER quote required")
+            event = next(
+                (
+                    item
+                    for item in self.ledger.news_events
+                    if item.event_id == event_id
+                    and item.inst_id == quote.inst_id
+                    and stamp - NEWS_RETENTION < item.published_at
+                ),
+                None,
+            )
+            if event is None:
+                raise RiskRejected("News event is unavailable or expired")
+            _, audit = assess_entry(
+                self.store, quote, stamp, 1 if event.direction == "bullish" else -1, [event]
+            )
+            return audit
+
+    def _strategy_entry(
+        self, target: Decimal, quote: Quote, instrument: Instrument, client_id: str
+    ) -> Decimal | None:
+        if not self.settings.entry_timing_enabled or not target:
+            return target
+        a = self.ledger.account
+        equity = a.equity(quote.last, instrument.contract_btc)
+        if equity <= 0:
+            return target  # The independent risk engine handles invalid equity.
+        current = a.quantity * instrument.contract_btc * quote.last / equity
+        direction = 1 if target > 0 else -1
+        held = max(D(0), current * direction)
+        if abs(target) <= held:
+            return target
+
+        multiplier, audit = assess_entry(
+            self.store, quote, now(), direction, self.ledger.news_events
+        )
+        adjusted = direction * (held + (abs(target) - held) * multiplier)
+        blocked = not multiplier and current * direction >= 0
+        event = audit["news"]
+        reason = f"{audit['direction'].title()} entry: {multiplier:.0%} of proposed increase"
+        if event:
+            reason += f"; news age {event['age_seconds'] / 60:.0f} min"
+            score = event["priced_in_score"]
+            reason += (
+                f"; priced-in score {score * 100:.0f}/100"
+                if score is not None
+                else "; news price history unavailable"
+            )
+        for window, move in audit["market_move_bps"].items():
+            reason += (
+                f"; {window} {D(move) / 100:+.2f}%"
+                if move is not None
+                else f"; {window} price unavailable"
+            )
+        audit.update(raw_target=str(target), adjusted_target=str(adjusted))
+        self.decision("ENTRY_TIMING", reason, client_id, entry_timing=audit)
+        return None if blocked else adjusted
+
+    def _target(
+        self,
+        request: TargetRequest,
+        reverse_open: bool = False,
+        *,
+        strategy_target: Decimal | None = None,
+    ) -> list[Order]:
         if request.environment_id != "INTERNAL_PAPER":
             raise RiskRejected("Environment is disabled")
         body = request.model_dump(mode="json")
@@ -189,7 +313,11 @@ class TradingEngine:
             self.decision("HOLD", "Target already reached", request.client_id)
             return []
         if reverse:
-            self.ledger.reverse = {"request": body, "created_at": now().isoformat()}
+            self.ledger.reverse = {
+                "request": body,
+                "created_at": now().isoformat(),
+                "strategy_target": str(strategy_target) if strategy_target is not None else None,
+            }
         action = (
             "REVERSE_CLOSE"
             if reverse
@@ -363,9 +491,22 @@ class TradingEngine:
                     and not before.account.quantity
                 ):
                     req = TargetRequest.model_validate(self.ledger.reverse["request"])
+                    strategy_target = self.ledger.reverse.get("strategy_target")
                     self.ledger.reverse = None
                     self.ledger.requests.pop(req.client_id, None)
-                    self._target(req, reverse_open=True)
+                    if strategy_target is not None:
+                        # Recheck the market before opening the opposite leg. A stricter
+                        # assessment can only lower the target already approved.
+                        adjusted = self._strategy_entry(D(strategy_target), quote, i, req.client_id)
+                        if adjusted is not None:
+                            if abs(adjusted) < abs(req.target):
+                                req.target = adjusted
+                            try:
+                                self._target(req, reverse_open=True)
+                            except RiskRejected as exc:
+                                self.decision("BLOCKED", str(exc), req.client_id)
+                    else:
+                        self._target(req, reverse_open=True)
                 if (
                     (now() - self.last_strategy).total_seconds() >= 60
                     and not self.pending()
@@ -376,10 +517,18 @@ class TradingEngine:
                     self.last_strategy = now()
                     target = self.strategy.target(quote.last)
                     if len(self.strategy.prices) >= 60:
-                        try:
-                            self._target(TargetRequest(client_id=uuid4().hex, target=target))
-                        except RiskRejected as exc:
-                            self.decision("BLOCKED", str(exc))
+                        client_id = uuid4().hex
+                        adjusted = self._strategy_entry(target, quote, i, client_id)
+                        if adjusted is not None:
+                            try:
+                                self._target(
+                                    TargetRequest(client_id=client_id, target=adjusted),
+                                    strategy_target=target
+                                    if self.settings.entry_timing_enabled
+                                    else None,
+                                )
+                            except RiskRejected as exc:
+                                self.decision("BLOCKED", str(exc), client_id)
                 # Durable position, stop and day/high-water state on each accepted tick.
                 self.commit(before)
                 self.last_snapshot = now()
@@ -430,6 +579,7 @@ class TradingEngine:
         return {
             "environment_id": "INTERNAL_PAPER",
             "live_enabled": False,
+            "entry_timing_enabled": self.settings.entry_timing_enabled,
             "instrument": i.model_dump(mode="json") if i else None,
             "quote": q.model_dump(mode="json") if q else None,
             "account": a.model_dump(mode="json"),

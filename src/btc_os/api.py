@@ -12,7 +12,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from btc_os import __version__
 from btc_os.config import Settings
-from btc_os.domain import TargetRequest, now
+from btc_os.domain import NewsEvent, NewsInput, TargetRequest, now
 from btc_os.engine import TradingEngine
 from btc_os.feed import MarketFeed
 from btc_os.observability import RUN_ID, configure_logs
@@ -107,6 +107,17 @@ def create_app(
             "environment_id": "INTERNAL_PAPER",
             "orders": [o.model_dump(mode="json") for o in orders],
         }
+
+    @app.post("/api/paper/news")
+    async def record_news(
+        body: NewsInput, request: Request, x_btc_os: Annotated[str | None, Header()] = None
+    ) -> NewsEvent:
+        await write_guard(request, x_btc_os)
+        return await engine.record_news(body)
+
+    @app.get("/api/paper/news/{event_id}")
+    async def news_assessment(event_id: str) -> dict[str, Any]:
+        return await engine.news_assessment(event_id)
 
     @app.post("/api/paper/controls")
     async def controls(

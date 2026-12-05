@@ -79,3 +79,26 @@ Su ZIP: estrai una nuova release in **nuova cartella**, conserva la vecchia, cop
 `install_tasks.ps1` crea, solo su invocazione esplicita, un task al logon dell'utente con privilegi limitati. Nessuna password amministrativa o task SYSTEM. Rollback: `install_tasks.ps1 -Remove`. Non eseguirlo durante i test. Il boot senza logon e recovery unattended completo appartengono a R3.
 
 `doctor.ps1` produce `.runtime/doctor-redacted.json` con campi ammessi; `verify_release.ps1` esegue smoke DB e health. I log JSON ruotano in `data_root/logs`, massimo 5MB × 6 file; gli output di processo restano in `.runtime`. Non allegare log grezzi: invia solo doctor-redacted.json dopo averne letto il contenuto. Completa [ACCEPTANCE](ACCEPTANCE.md) prima di dichiarare collaudato il server.
+
+## Timing delle entrate PAPER
+
+Imposta `BTC_ENTRY_TIMING_ENABLED=true` nel file `.env` locale e riavvia. La strategia si abilita dalla UI come prima. Per disattivare il filtro imposta il valore a `false` e riavvia. Il filtro consulta lo storico PostgreSQL dello stesso strumento e feed. Se manca una quotazione nei cinque minuti precedenti uno degli orizzonti di 1h e 24h, aspetta che lo storico sia disponibile prima di aumentare l'esposizione. Una nuova installazione può quindi attendere almeno 24 ore. Gli ordini manuali e le uscite protettive seguono i controlli PAPER esistenti.
+
+Invia gli eventi già classificati all'API locale con il timestamp originale della prima pubblicazione e un ID canonico stabile per repost e retry. Usa l'ID strumento esposto da `GET /api/state`. Esempio PowerShell per una fixture:
+
+```powershell
+$base = 'http://127.0.0.1:8765'
+$instrument = (Invoke-RestMethod "$base/api/state").instrument.inst_id
+$news = @{
+    event_id = 'example-news-01'
+    inst_id = $instrument
+    direction = 'bearish'
+    source = 'fixture'
+    published_at = [DateTimeOffset]::UtcNow.AddMinutes(-30).ToString('o')
+} | ConvertTo-Json
+Invoke-RestMethod "$base/api/paper/news" -Method Post -ContentType 'application/json' `
+    -Headers @{ 'X-BTC-OS' = 'paper-terminal' } -Body $news
+Invoke-RestMethod "$base/api/paper/news/example-news-01" | ConvertTo-Json -Depth 5
+```
+
+Per ogni aumento proposto, `System → Decision / event log` mostra età della news, score quando disponibile, movimenti di mercato e percentuale autorizzata dell'aumento. La valutazione completa è anche in `entry_timing` nella decisione restituita da `GET /api/state`. La raccolta automatica delle news fa parte di R2. L'endpoint di valutazione ricalcola con una quotazione fresca e funziona anche a strategia disabilitata.

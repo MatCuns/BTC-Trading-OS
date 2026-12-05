@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from decimal import ROUND_DOWN, Decimal
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 D = Decimal
 Environment = Literal["INTERNAL_PAPER", "OKX_DEMO", "OKX_LIVE"]
@@ -109,6 +109,19 @@ class TargetRequest(DTO):
     expected_edge_bps: Decimal = Field(default=D("30"), ge=0, le=10000)
 
 
+class NewsInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    event_id: str = Field(min_length=1, max_length=128, pattern=r"^[a-zA-Z0-9._:-]+$")
+    inst_id: str = Field(min_length=1, max_length=128)
+    direction: Literal["bullish", "bearish"]
+    source: str = Field(min_length=1, max_length=256)
+    published_at: AwareDatetime
+
+
+class NewsEvent(NewsInput):
+    first_seen_at: AwareDatetime
+
+
 class Ledger(DTO):
     account: Account
     instrument: Instrument | None = None
@@ -120,4 +133,5 @@ class Ledger(DTO):
     reverse: dict[str, Any] | None = None
     funding_ids: list[str] = Field(default_factory=list)
     funding_events: list[dict[str, Any]] = Field(default_factory=list)
+    news_events: list[NewsEvent] = Field(default_factory=list)
     version: int = 0

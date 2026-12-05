@@ -47,6 +47,20 @@ class MemoryStore:
             raise ConnectionError("test failure")
         self.events.append(quote)
 
+    def quote_at(self, inst_id, source, cutoff, earliest, as_of):
+        return max(
+            (
+                q
+                for q in self.events
+                if q.inst_id == inst_id
+                and q.source == source
+                and earliest <= q.timestamp <= cutoff
+                and q.ingest_time <= as_of
+            ),
+            key=lambda q: q.timestamp,
+            default=None,
+        )
+
     def ping(self):
         return not self.fail
 

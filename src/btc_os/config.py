@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     backup_root: Path = Path(".runtime-backup")
     feed_mode: Literal["okx", "fixture"] = "okx"
     strategy_enabled: bool = False
+    entry_timing_enabled: bool = False
     max_leverage: Decimal = Field(default=Decimal("1"), gt=0, le=5)
     trade_loss_budget: Decimal = Field(default=Decimal("0.005"), gt=0, le=Decimal("0.05"))
     daily_loss: Decimal = Field(default=Decimal("0.02"), gt=0, le=Decimal("0.2"))

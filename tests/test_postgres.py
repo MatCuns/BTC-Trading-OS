@@ -1,11 +1,12 @@
 import os
+from datetime import timedelta
 
 import pytest
 from conftest import quote
 from sqlalchemy import text
 
 from btc_os.config import Settings
-from btc_os.domain import TargetRequest
+from btc_os.domain import NewsInput, TargetRequest, now
 from btc_os.engine import TradingEngine
 from btc_os.feed import fixture_instrument
 from btc_os.storage import PostgresStore
@@ -37,6 +38,39 @@ async def test_real_transaction_ledger_restart_and_separation():
     recovered.start()
     assert recovered.ledger.account.quantity == e.ledger.account.quantity
     assert recovered.ledger.account.kill_switch
+    stamp = now()
+    archived = quote("68000", stamp=stamp - timedelta(hours=24, minutes=1)).model_copy(
+        update={"ingest_time": stamp + timedelta(seconds=1)}
+    )
+    store.event(archived)
+    cutoff = stamp - timedelta(hours=24)
+    assert (
+        store.quote_at(
+            archived.inst_id, archived.source, cutoff, cutoff - timedelta(minutes=5), stamp
+        )
+        is None
+    )  # The archived example was ingested after this replay clock.
+    assert (
+        store.quote_at(
+            archived.inst_id,
+            archived.source,
+            cutoff,
+            cutoff - timedelta(minutes=5),
+            archived.ingest_time,
+        )
+        == archived
+    )
+    recovered.settings.entry_timing_enabled = True
+    event = await recovered.record_news(
+        NewsInput(
+            event_id="pg-news",
+            inst_id=archived.inst_id,
+            direction="bearish",
+            source="fixture",
+            published_at=stamp - timedelta(minutes=90),
+        )
+    )
+    assert store.load().news_events == [event]
     store.close()
 
 

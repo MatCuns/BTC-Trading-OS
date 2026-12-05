@@ -9,6 +9,7 @@ Un processo Python 3.12/FastAPI gestisce feed, motore PAPER, rischio e API/WebSo
 | `feed.py` | REST EEA, discovery FUTURES/xperp, ticker bid/ask, trade aggregati, funding pubblico opzionale, ping/pong e reconnect |
 | `domain.py` | DTO tipizzati con environment_id, Decimal per quantità/prezzi/contabilità, metadata contratto |
 | `engine.py` | Target, FLAT/HOLD/OPEN/REDUCE/REVERSE, riconciliazione, stop, kill switch e strategia di riferimento opt-in |
+| `entry_timing.py` | Filtro opt-in per l’aumento di esposizione PAPER, con età della news e movimento direzionale già osservato |
 | `risk.py` | Gate indipendenti: freshness, persistenza, stato noto, cap tecnico 5x, cap configurato 1x, loss budget/costi/margine |
 | `brokers.py` | Esecuzione interna parziale, fee, slippage, limiti; utility demo separata; stub LIVE che rifiuta sempre |
 | `storage.py` | Transazioni PostgreSQL, versionamento ottimistico + advisory lock, ledger e audit idempotenti |
@@ -38,6 +39,14 @@ Errori DB o commit ambiguo bloccano ogni nuovo ordine fino a un riavvio con rico
 Solo contratti lineari con ctValCcy BTC e settle USD/USDC/USDT sono accettati; nessun cambio strumento con esposizione aperta. La valuta del ledger è quella di settlement, senza conversioni FX. MinNotional è un'ipotesi locale di 5 unità, dichiarata; non un vincolo OKX verificato. Fee maker/taker sono ipotesi configurate. Quote size limita il fill per tick; non si modella posizione in coda, impatto di mercato, liquidazione o ogni evento intratick. Funding applicato solo per eventi pubblici settled osservati dopo l'avvio; nessun backfill durante downtime. Esempi fixture sono sempre marcati sintetici.
 
 ReferenceStrategy valuta ogni 60 secondi, dopo 60 osservazioni, medie 10/60 e volatilità; fallback FLAT. Nessuna efficacia finanziaria è stata misurata. LLM assente in R1 e nessun componente può abilitare LIVE.
+
+## Timing delle entrate automatiche
+
+Il filtro usa l'ultima quotazione disponibile entro cinque minuti prima di ciascun riferimento, per lo stesso strumento e feed, con timestamp di ingestione entro l'istante di valutazione. Calcola l'estensione nella direzione del target con soglie iniziali pari al 2% a 1h e al 5% a 24h. Prende la maggiore delle due estensioni normalizzate. Se uno dei riferimenti manca, sospende gli aumenti automatici.
+
+L'API locale riceve eventi direzionali, conserva al massimo 64 eventi attivi per 24 ore nel checkpoint esistente e mantiene la prima acquisizione per ID strumento ed evento. Una ripubblicazione deve riusare l'ID e il timestamp originali. Per ogni lato si valuta l'evento pertinente con pubblicazione più recente. Il movimento nella direzione dell'evento viene misurato dal prezzo alla pubblicazione e da 30 minuti prima fino all'ultima quotazione. La maggiore estensione osservata, normalizzata a 200 bp, produce lo score da 0 a 1. L'età è misurata dalla prima pubblicazione e riduce linearmente il peso fino a zero dopo due ore. Il limite più severo fra estensione di mercato e score con penalità di età determina la frazione di aumento consentita. Se entrambi i riferimenti della news mancano, l'aumento viene sospeso.
+
+Il filtro limita l'incremento rispetto alla posizione già aperta e si rivaluta prima di aprire la seconda gamba di un reverse automatico. Gli ordini già emessi seguono il ciclo PAPER. La tabella delle decisioni conserva i dettagli anche dopo il riavvio. Lo score è euristico e può riflettere altri eventi contemporanei. La probabilità resta vuota fino a una calibrazione fuori campione. Nessun collector automatico è compreso in questa versione.
 
 ## Storage e accesso
 

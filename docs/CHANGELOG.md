@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- Aggiunto un filtro opt-in alle nuove esposizioni automatiche PAPER basato sul movimento direzionale a 1h e 24h, con storico PostgreSQL riutilizzabile al riavvio.
+- Aggiunta API locale per eventi con timestamp e valutazione di età, ritardo e movimento già osservato. Decisioni consultabili nel log e via API.
+
 ## 0.1.0-paper — 2026-10-25
 - Gate software verificati: 25 pytest su Linux e Windows, restore isolati, wizard PowerShell 5.1 con configurazione esistente, 2 Vitest e 2 browser desktop/mobile. Evidenze e limiti in STATUS/ACCEPTANCE.
 - Implementato core PAPER, ledger PostgreSQL separati, rischio indipendente, feed OKX EEA con discovery e fixture esplicita.

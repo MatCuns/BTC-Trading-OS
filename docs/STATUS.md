@@ -12,7 +12,13 @@ Aggiornato il 25 ottobre 2026. Base letta: main `ca98d64ba03e654aa184c67e99428bf
 - START_PAPER.bat + wizard riprendibile, UPDATE_PAPER.bat, start/stop/health/doctor/verify, task al logon opzionale, backup e restore separato non distruttivo. Nessun prerequisito LLM.
 - CI Linux/Windows, PostgreSQL reale, restore, controlli Python e frontend, browser desktop/mobile. Workflow release con ZIP comprensivo di UI compilata e SHA-256, eseguito solo dopo i check su main.
 
-## Test e prove disponibili in questa revisione
+## Filtro timing PAPER
+
+- Filtro sperimentale opt-in per gli aumenti di esposizione della strategia. Riutilizza quotazioni storiche PostgreSQL anche dopo un riavvio e riduce o blocca l'entrata dopo un movimento già esteso. Audit in UI e API.
+- Inserimento locale di eventi strutturati con età, ritardo di acquisizione e indicatore euristico di movimento già osservato. Probabilità non disponibile in assenza di calibrazione. Collector automatico ancora R2.
+- I parametri iniziali sono euristici. Nessun backtest di efficacia né collaudo di questo filtro sul server Windows di Matteo. La release ZIP R1 resta al tag originale.
+
+## Test e prove R1 alla release 0.1.0-paper
 
 - Localmente: ruff, mypy, **23 test Python unitari**, TypeScript, **2 test Vitest**, build Vite e **2 test browser desktop/mobile** con backend di test esplicitamente in memoria. Due integrazioni PostgreSQL sono escluse solo dal test locale senza DB.
 - **CI PASS** sul codice `0992cd48ee719a72b83a79841df03012ee2b9b26`: [run 40213022097](https://github.com/MatCuns/BTC-Trading-OS/actions/runs/40213022097). **25 test Python su Linux/PostgreSQL 16 e 25 su Windows/PostgreSQL 17**, bootstrap riprendibile, privilegi minimi, backup con ruolo applicativo e restore completo isolato. Ruff/format/mypy PASS; 2 Vitest e 2 browser desktop/mobile con PostgreSQL reale PASS.

@@ -1,5 +1,6 @@
 import hashlib
 import json
+from datetime import datetime
 from typing import Any, Protocol
 
 from sqlalchemy import (
@@ -93,6 +94,9 @@ class Store(Protocol):
         self, client_id: str
     ) -> tuple[dict[str, Any], list[dict[str, Any]]] | None: ...
     def event(self, quote: Quote) -> None: ...
+    def quote_at(
+        self, inst_id: str, source: str, cutoff: datetime, earliest: datetime, as_of: datetime
+    ) -> Quote | None: ...
     def ping(self) -> bool: ...
 
 
@@ -261,6 +265,23 @@ class PostgresStore:
                 )
                 .on_conflict_do_nothing()
             )
+
+    def quote_at(
+        self, inst_id: str, source: str, cutoff: datetime, earliest: datetime, as_of: datetime
+    ) -> Quote | None:
+        with self.engine.connect() as conn:
+            payload = conn.execute(
+                select(events.c.payload)
+                .where(
+                    events.c.timestamp.between(earliest, cutoff),
+                    events.c.ingest_time <= as_of,
+                    events.c.source == source,
+                    events.c.payload["inst_id"].astext == inst_id,
+                )
+                .order_by(events.c.timestamp.desc(), events.c.ingest_time, events.c.dedupe_hash)
+                .limit(1)
+            ).scalar_one_or_none()
+        return Quote.model_validate(payload) if payload else None
 
     def close(self) -> None:
         self.engine.dispose()
