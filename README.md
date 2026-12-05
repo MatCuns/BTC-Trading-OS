@@ -114,6 +114,7 @@ No mandatory Docker, WSL, new GPU or paid social feed. The chosen model is a sta
 | How do the components connect? | [ARCHITECTURE](docs/ARCHITECTURE.md) |
 | How do we add, change or remove features? | [DEVELOPMENT](docs/DEVELOPMENT.md) |
 | How is the Windows server operated? | [OPERATIONS](docs/OPERATIONS.md) |
+| Which news sources are planned? | [News sources and X watchlist](docs/NEWS_SOURCES.md) |
 | Which full prompt comes next? | [R1](docs/prompts/01_R1_PAPER.md) · [R2](docs/prompts/02_R2_INTELLIGENCE.md) · [R3](docs/prompts/03_R3_OPERATIONS.md) |
 | What changed? | [CHANGELOG](docs/CHANGELOG.md) |
 
