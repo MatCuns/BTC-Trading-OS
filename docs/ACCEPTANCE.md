@@ -43,7 +43,7 @@ Registra versione, data, esito locale e prove ancora aperte. Per il candidato R2
 | Timing e calibrazione | Shadow e replay sintetico; campioni etichettati esterni | `timing.py`, `research.py` e `store.py` raccolgono esiti a 30 minuti. Replay PostgreSQL controlla latenze e persistenza idempotente. | Accumulare campione cronologico e valutare Brier/reliability. Probabilità `Uncalibrated`. |
 | Protezione PAPER | Pipeline shadow; cap sperimentale assente | `engine.py` applica solo su opt-in il limite agli ingressi automatici. Regolazioni, riduzioni e latch R1 mantengono le loro regole. | Provare il cap sul target solo in una sessione PAPER dedicata se si intende abilitarlo. |
 | Analytics | Metriche aggregate e coorti di base | `research.py` calcola curve, varianza, turnover, MAE/MFE e coorti per snapshot antecedente all'ingresso. Il frontend conserva la distinzione tra risultati simulati e contesto. | Campioni minimi e qualità dello storico condizionano le metriche. |
-| Release, persistenza e risorse | ZIP candidato con UI compilata | Manifest, checksum, suite Linux/Windows e smoke Windows. Revisione SQL 0002. `doctor.ps1` raccoglie misure redatte su richiesta. | Lo Xeon non è un runner. Uptime, capacità, provider e stabilità del pacchetto richiedono collaudo reale. |
+| Release, persistenza e risorse | ZIP candidato con UI compilata | Manifest, checksum, suite Linux/Windows, smoke Windows e avvio del motore da un restore isolato. Revisione SQL 0002. `doctor.ps1` raccoglie misure redatte su richiesta. | Uptime, capacità, provider e stabilità del pacchetto richiedono collaudo sullo Xeon. |
 
 ### Collaudo finale sullo Xeon
 
