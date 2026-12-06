@@ -2,8 +2,8 @@
 
 **Sei al collaudo di R2 Intelligence in PAPER.** Hai già provato il core di R1 sullo Xeon, incluso il ripristino isolato di un backup. Sul candidato R2 hai visto quotazioni OKX e i primi eventi RSS. Ollama è installato e hai scelto Qwen3 1.7B Q4_K_M.
 
-- **Prossima prova sullo Xeon:** con Qwen già provato, collauda i nuovi feed OpenAI, CoinDesk e Decrypt in PAPER. La diagnostica è in [OPERATIONS](OPERATIONS.md).
-- **Fonti e replay:** le prove di copertura, duplicati e reazione del prezzo proseguono dentro R2 e sono tracciate in [STATUS](STATUS.md) e [NEWS_SOURCES](NEWS_SOURCES.md).
+- **Prossimo collaudo in blocco sullo Xeon:** con Qwen già provato, usa un solo candidato per verificare OpenAI, CoinDesk e Decrypt, i dettagli degli errori RSS e la timeline delle riprese. La diagnostica è in [OPERATIONS](OPERATIONS.md).
+- **Fonti e replay:** i replay sintetici verificano gli ingressi tardivi. Il collaudo sui feed e la calibrazione su dati storici sono tracciati in [STATUS](STATUS.md) e [NEWS_SOURCES](NEWS_SOURCES.md).
 - **Prima di chiudere R2:** restano il replay puntuale, la verifica dei segnali in PAPER e la calibrazione dello score di movimento già prezzato. I criteri sono nel [prompt R2](prompts/02_R2_INTELLIGENCE.md).
 
 ## Prima installazione su un altro PC

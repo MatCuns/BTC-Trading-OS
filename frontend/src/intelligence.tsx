@@ -19,6 +19,12 @@ type Document = {
     published_at: string | null;
     novelty: string;
 };
+type NewsStory = {
+    key: string;
+    primary: Document | null;
+    documents: Document[];
+    coverage_sources: string[];
+};
 type Intel = {
     status: string;
     mode: string;
@@ -33,6 +39,7 @@ type Intel = {
     inputs?: Record<string, string>;
     experts?: Evidence[];
     recent_news?: Document[];
+    news_stories?: NewsStory[];
     recent_events?: {id: string; status: string; processed_at: string; extraction: {
         directional_implication: string; quoted_claim: string; uncertainty_reason: string
     } | null}[];
@@ -88,6 +95,18 @@ export function Intelligence() {
         </section>;
     }
 
+    const stories = state.news_stories ?? (state.recent_news ?? []).map(document => ({
+        key: document.id, primary: null, documents: [document], coverage_sources: []
+    }));
+    const renderDocument = (document: Document) => {
+        const event = state.recent_events?.find(item => item.id === document.id);
+        return <div key={document.id}>
+            <strong>{document.title}</strong>
+            <p>{label(document.source)}{document.verified_source === false && ' · Unconfirmed coverage'} · {label(document.novelty)} · Published {timestamp(document.published_at)} · Observed {timestamp(document.first_seen_at)}</p>
+            {event && <p>{event.extraction?.directional_implication ?? event.status} · Analyzed {timestamp(event.processed_at)}</p>}
+        </div>;
+    };
+
     return <>
         <section className="panel">
             <div className="panel-heading"><strong>Shadow decision</strong><span className="tag">OBSERVATION ONLY</span></div>
@@ -130,13 +149,19 @@ export function Intelligence() {
         </section>
         <section className="panel">
             <div className="panel-heading"><strong>Event timeline</strong></div>
-            {state.recent_news?.length ? <div className="timeline">
-                {state.recent_news.map(document => {
-                    const event = state.recent_events?.find(item => item.id === document.id);
-                    return <div key={document.id}><div>
-                        <strong>{document.title}</strong>
-                        <p>{label(document.source)}{document.verified_source === false && ' · Unconfirmed coverage'} · {label(document.novelty)} · Published {timestamp(document.published_at)} · Observed {timestamp(document.first_seen_at)}</p>
-                        {event && <p>{event.extraction?.directional_implication ?? event.status} · Analyzed {timestamp(event.processed_at)}</p>}
+            {stories.length ? <div className="timeline">
+                {stories.map(story => {
+                    const head = story.primary ?? story.documents[0];
+                    const related = story.documents.filter(document => document.id !== head.id);
+                    const outlets = story.coverage_sources.length;
+                    return <div key={story.key}><div>
+                        {renderDocument(head)}
+                        {related.length > 0 && <details className="inset">
+                            <summary>{outlets > 0
+                                ? `Recent coverage from ${outlets} outlet${outlets === 1 ? '' : 's'}`
+                                : 'Related observations'}</summary>
+                            {related.map(renderDocument)}
+                        </details>}
                     </div></div>;
                 })}
             </div> : <p className="system-message">No observations from configured news sources yet.</p>}

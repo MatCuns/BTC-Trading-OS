@@ -39,7 +39,8 @@ Aggiornato il 6 dicembre 2026. La fase attuale è **R2 Intelligence in collaudo 
 - Implementata la [valutazione di timing e movimento già prezzato](prompts/02_R2_INTELLIGENCE.md#timing-delle-news-e-movimento-già-prezzato) in osservazione. L'audit registra ritardo di acquisizione, movimento del prezzo, score euristico e target prima e dopo il filtro, quando i dati necessari sono disponibili. Il target è solo shadow. La probabilità in dashboard resta `Uncalibrated`.
 - Contesto iniziale per macro, cross-asset, microstruttura, derivati, news e crypto breadth. FRED, X e feed macro strutturato restano opt-in. Esempi e fonti sono documentati in [OPERATIONS](OPERATIONS.md) e [OKX_COMPATIBILITY](OKX_COMPATIBILITY.md).
 - Overview mostra pressione LONG/SHORT, contributi per fattore, freschezza delle fonti e storico degli score allineato al grafico della sessione. Markets confronta spread, volatilità e quantità al miglior bid e ask con lo stesso giorno e ora locale delle settimane passate. Il profilo richiede almeno tre settimane comparabili e registra il target shadow prima e dopo il filtro.
-- Aggiunti OpenAI, CoinDesk e Decrypt. CoinDesk e Decrypt compaiono come copertura in osservazione, separata dai segnali. Il parser ha acquisito il comunicato OpenAI–Anthropic in prova. Il collaudo dei nuovi feed sullo Xeon e l'associazione automatica di articoli riscritti su domini diversi restano aperti. [Copertura news](NEWS_SOURCES.md).
+- Aggiunti OpenAI, CoinDesk e Decrypt. La timeline raggruppa le riprese collegate esplicitamente allo stesso documento primario, mostra il relativo orario originale e conta le testate distinte nella vista recente. Articoli con associazione incerta restano separati. La copertura stampa rimane in osservazione. Il collaudo dei nuovi feed sullo Xeon resta aperto. [Copertura news](NEWS_SOURCES.md).
+- Replay sintetici per crollo e rally, fonte primaria acquisita in ritardo, aggiornamento distinto, storico mancante e forte movimento senza news. Il replay PostgreSQL verifica che le riprese non spostino l'orario originale e che una quotazione acquisita dopo la decisione resti fuori dal calcolo.
 - `STOP_PAPER.bat` consente di fermare dal candidato Windows il processo PAPER della stessa installazione. Usa il controllo di appartenenza del processo già presente in `scripts/stop.ps1`.
 
 ### Modello locale scelto
@@ -54,6 +55,6 @@ Qwen3 1.7B **Q4_K_M** sulla GTX 1050 Ti da 4 GB. Il candidato riusa la configura
 
 ## Prossimi passi della fase R2
 
-1. **Fonti sullo Xeon:** osservare continuità, latenza e risorse con i tre nuovi RSS, Qwen e Storj attivi.
-2. **Aggregazione e replay news:** collegare copie dello stesso evento e distinguere conferme indipendenti e diffusione. Usare il caso OpenAI–Anthropic come prova di copertura e uno shock sintetico separato per il caso di ingresso tardivo.
+1. **Collaudo in blocco sullo Xeon:** osservare feed, diagnostica BLS, timeline e risorse con Qwen e Storj attivi. Per la copertura raggruppata serve un link primario esplicito negli estratti ricevuti.
+2. **Replay storico:** valutare l'aggregazione su feed reali, validare eventuali associazioni senza link e raccogliere esiti con timestamp e prezzi osservabili all'epoca. Stimare il valore informativo della diffusione separatamente dalle conferme indipendenti.
 3. **Prima del tag R2:** completare replay e forward test, copertura e scoring dei fattori, attribuzione dei contributi e validazione cronologica fuori campione prima di esporre una probabilità calibrata. I criteri sono nel [prompt R2](prompts/02_R2_INTELLIGENCE.md).

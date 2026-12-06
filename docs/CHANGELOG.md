@@ -1,6 +1,7 @@
 # Changelog
 
 ## R2 Intelligence — candidato
+- Raggruppate le riprese con riferimento esplicito a una fonte primaria acquisita. La timeline mostra l'orario originale e mantiene la copertura per testata. Aggiunti replay sintetici e controlli PostgreSQL point-in-time per l'ingresso tardivo.
 - Attivati i feed RSS OpenAI, CoinDesk e Decrypt. La copertura stampa resta visibile per testata in osservazione. La diagnostica RSS distingue errori HTTP, timeout, connessione, formato e persistenza.
 - Aggiunto `STOP_PAPER.bat` per arrestare con doppio clic l'istanza PAPER della cartella corrente.
 - Selezionato Qwen3 1.7B Q4_K_M con i parametri della baseline. Il prompt distingue la rilevanza per Bitcoin dalla centralità del fatto e dall'affidabilità dell'estrazione, anche per i collegamenti macro indiretti.

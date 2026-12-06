@@ -52,6 +52,8 @@ Lo scorer valuta una copia della ReferenceStrategy su campioni al minuto e regis
 
 Le dashboard Intelligence e Analytics espongono osservazioni, qualità e limiti dei dati. Le metriche di rischio Analytics usano i ritorni del grafico della sessione conservati dal runtime, non lo storico completo. Il benchmark buy-and-hold usa i costi di esecuzione configurati sulla stessa finestra. Assenza di dati, feed stale e calibrazione non disponibile sono stati espliciti.
 
+Il collector salva il riferimento primario esplicito, quando univoco, nel JSONB del documento stampa. La timeline raggruppa al massimo 15 osservazioni, cercando gli originali già acquisiti con l'indice sulla chiave evento. Le riprese mantengono provenienza e propri orari e il riepilogo conta testate distinte nella finestra visualizzata. La prima fonte primaria costituisce l'intestazione del gruppo. Lo scorer continua a usare le sole estrazioni ammissibili. Il campo JSON è facoltativo e i documenti precedenti restano leggibili con revisione SQL 0002.
+
 
 ### Profili storici in esecuzione
 

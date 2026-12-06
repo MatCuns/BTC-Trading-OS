@@ -6,7 +6,7 @@ from sqlalchemy import Column, DateTime, Index, MetaData, String, Table, create_
 from sqlalchemy.dialects.postgresql import JSONB, insert
 
 from btc_os.domain import Quote
-from btc_os.intel.models import Document, Event, SourceHealth
+from btc_os.intel.models import Document, Event, NewsStory, SourceHealth, news_event_key
 from btc_os.intel.profile import Minute
 from btc_os.storage import events as market_events
 
@@ -91,7 +91,12 @@ class IntelStore:
                     .values(
                         id=document.id,
                         timestamp=document.first_seen_at,
-                        payload=document.model_dump(mode="json"),
+                        payload=document.model_dump(
+                            mode="json",
+                            exclude={"primary_reference"}
+                            if document.primary_reference is None
+                            else None,
+                        ),
                     )
                     .on_conflict_do_nothing()
                     .returning(table.c.id)
@@ -117,8 +122,71 @@ class IntelStore:
         with self.engine.connect() as conn:
             return list(conn.scalars(stmt))
 
+    def news_timeline(
+        self, asof: datetime, limit: int
+    ) -> tuple[list[dict[str, Any]], list[NewsStory]]:
+        table = tables["raw_documents"]
+        event_key = table.c.payload["event_key"].astext
+        with self.engine.connect() as conn:
+            rows = list(
+                conn.scalars(
+                    select(table.c.payload)
+                    .where(table.c.timestamp <= asof)
+                    .order_by(table.c.timestamp.desc(), table.c.id)
+                    .limit(limit)
+                )
+            )
+            documents = [Document.model_validate(row) for row in rows]
+            keys = {doc.event_key for doc in documents if doc.verified_source}
+            keys.update(
+                news_event_key(doc.primary_reference)
+                for doc in documents
+                if doc.primary_reference is not None
+            )
+            primary_by_key: dict[str, Document] = {}
+            if keys:
+                for row in conn.scalars(
+                    select(table.c.payload)
+                    .where(
+                        event_key.in_(keys),
+                        table.c.payload["verified_source"].astext == "true",
+                        table.c.timestamp <= asof,
+                    )
+                    .distinct(event_key)
+                    .order_by(event_key, table.c.timestamp, table.c.id)
+                ):
+                    original = Document.model_validate(row)
+                    primary_by_key[original.event_key] = original
+
+        stories: dict[str, NewsStory] = {}
+        for doc in documents:
+            key = doc.event_key
+            primary = primary_by_key.get(key) if doc.verified_source else None
+            if doc.primary_reference:
+                reference = primary_by_key.get(news_event_key(doc.primary_reference))
+                if reference and (
+                    reference.published_at is None
+                    or doc.published_at is None
+                    or reference.published_at <= doc.published_at
+                ):
+                    key, primary = reference.event_key, reference
+            if key not in stories:
+                stories[key] = NewsStory(
+                    key=key, primary=primary, documents=[], coverage_sources=[]
+                )
+            story = stories[key]
+            story.documents.append(doc)
+            if primary and not doc.verified_source and doc.source not in story.coverage_sources:
+                story.coverage_sources.append(doc.source)
+        return rows, list(stories.values())
+
     def event(self, event: Event) -> None:
-        self.save("structured_events", event.id, event.processed_at, event.model_dump(mode="json"))
+        self.save(
+            "structured_events",
+            event.id,
+            event.processed_at,
+            event.model_dump(mode="json", exclude={"document": {"primary_reference"}}),
+        )
 
     def health(self, health: SourceHealth) -> None:
         self.save(
