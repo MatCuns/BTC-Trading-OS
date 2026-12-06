@@ -22,7 +22,7 @@
 
 The target: a Windows server that collects data around the clock, trades in a realistic internal paper environment, explains each decision and remains observable through a React dashboard. Local AI structures news and events; deterministic code owns orders, accounting and risk.
 
-> **Current stage — R2 Intelligence in PAPER validation.** R1 `v0.1.0-paper` was installed and exercised on the Windows server with live OKX quotes, simulated orders, a restart and an isolated PostgreSQL restore. The R2 candidate has also run on that server with live quotes and initial RSS events. The local model benchmark is underway, and news replay and calibration remain open. [Current status and next steps →](docs/STATUS.md)
+> **Current stage — R2 Intelligence in PAPER validation.** R1 `v0.1.0-paper` was installed and exercised on the Windows server with live OKX quotes, simulated orders, a restart and an isolated PostgreSQL restore. The R2 candidate also ran on that server with live quotes and initial RSS events. Qwen3 1.7B Q4_K_M was selected for local extraction. PAPER integration, news replay and calibration remain open. [Current status and next steps →](docs/STATUS.md)
 
 ## The terminal we are building
 
@@ -67,7 +67,7 @@ R2 writes its suggested target and reasoning to the audit trail for comparison. 
 | :--- | :--- | :--- |
 | **Foundation** | Repository identity, documentation, handoff and autonomous development instructions | Available |
 | **R1 · Paper core** | Live public feed, internal broker, ledger, risk controls, first UI and guided Windows setup | Published as `v0.1.0-paper`; core checks passed on the Windows server |
-| **R2 · Intelligence** | Optional local AI, collectors, shadow scores, weekly market profiles and research views | Candidate on `main` under local PAPER validation; model selection, news coverage and calibration open |
+| **R2 · Intelligence** | Optional local AI, collectors, shadow scores, weekly market profiles and research views | Model selected; PAPER integration, news coverage and calibration open |
 | **R3 · Operations** | Recovery, reconciliation, verified regional adapter and explicit live-readiness gates | Planned |
 
 Development agents are authorized to implement, verify and merge their own requested changes. Passing applicable checks is required; a merge does not automatically deploy software to the server or activate real-money trading.
@@ -87,13 +87,14 @@ If you already run the R2 candidate, use [START_HERE](docs/START_HERE.md) to res
 | Component | Initial design target |
 | :--- | :--- |
 | Host | Windows x64 · Intel Xeon E3-1220 v3 · 16 GB DDR3 |
-| Local model | Current candidate default: Ollama `qwen3:1.7b` · one request at a time · validated JSON |
-| GPU | GTX 1050 Ti 4 GB · actual offload and latency to be measured |
+| Local model | Ollama `qwen3:1.7b` (Q4_K_M) · one extraction request at a time · validated JSON |
+| Inference settings | `num_ctx=2048`, `num_predict=256`, `temperature=0.1`, `think=false`, `keep_alive=2m` |
+| GPU | GTX 1050 Ti 4 GB · benchmarked on the host · integrated PAPER validation pending |
 | Storage | Existing 128 GB system SSD + mirrored HDD data volume |
 | Stack | Python 3.12 · FastAPI · PostgreSQL · React · TypeScript |
 | Access | Localhost dashboard through Chrome Remote Desktop |
 
-No mandatory Docker, WSL, new GPU or paid social feed. Final model selection and configuration depend on the Windows benchmark.
+No mandatory Docker, WSL, new GPU or paid social feed. The local model extracts and cites facts and filters for Bitcoin relevance in shadow. The deterministic engine and risk controls own PAPER execution.
 
 ## Engineering principles
 

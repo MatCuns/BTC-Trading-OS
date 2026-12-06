@@ -1,11 +1,11 @@
 # Stato del progetto
 
-Aggiornato il 5 dicembre 2026. La fase attuale è **R2 Intelligence in collaudo PAPER**. R1 `v0.1.0-paper` è la release stabile e il core è stato provato sullo Xeon. Il candidato R2 è su `main` e ha già girato sullo stesso server.
+Aggiornato il 6 dicembre 2026. La fase attuale è **R2 Intelligence in collaudo PAPER**, con modello locale scelto e verifica integrata sullo Xeon ancora da eseguire. R1 `v0.1.0-paper` è la release stabile e il core è stato provato sullo Xeon. Il candidato R2 è su `main` e ha già girato sullo stesso server.
 
 | Fase | Stato | Evidenza |
 | --- | --- | --- |
 | R1 PAPER | Release pubblicata; collaudo del core sullo Xeon eseguito | Avvio, quotazioni OKX, ordini simulati, inversione, riavvio e restore isolato confermati il 5 dicembre. Dettagli in [ACCEPTANCE](ACCEPTANCE.md). |
-| R2 Intelligence | Candidato PAPER sullo Xeon; validazione in corso | Quotazioni OKX, dashboard R2 e primi eventi RSS osservati; modello locale in benchmark. Modifiche in [PR #7](https://github.com/MatCuns/BTC-Trading-OS/pull/7), [PR #8](https://github.com/MatCuns/BTC-Trading-OS/pull/8) e piano fonti in [PR #10](https://github.com/MatCuns/BTC-Trading-OS/pull/10). |
+| R2 Intelligence | Modello scelto; collaudo PAPER in corso | Quotazioni OKX, dashboard R2 e primi eventi RSS osservati. Ollama installato e Qwen3 selezionato con il benchmark locale. Modifiche in [PR #7](https://github.com/MatCuns/BTC-Trading-OS/pull/7), [PR #8](https://github.com/MatCuns/BTC-Trading-OS/pull/8) e piano fonti in [PR #10](https://github.com/MatCuns/BTC-Trading-OS/pull/10). |
 | R3 Operations | Pianificata | Recovery unattended, verifiche DEMO e gate operativi LIVE. [Roadmap R3](prompts/03_R3_OPERATIONS.md). |
 
 ## Implementato
@@ -28,7 +28,7 @@ Aggiornato il 5 dicembre 2026. La fase attuale è **R2 Intelligence in collaudo 
 
 ## Non verificato / limiti espliciti
 
-- Matteo ha riferito RAM disponibile durante le prove con Storj attivo. Test hardware prolungato, backup su supporto fisicamente separato e benchmark GPU/LLM ancora aperti.
+- Matteo ha riferito RAM disponibile durante le prove con Storj attivo. Restano aperti il collaudo prolungato con il modello integrato e il backup su supporto fisicamente separato.
 - Disponibilità dello strumento sul conto e demo, stop/margine/reduce-only effettivi exchange: NOT TESTED. Demo è una utility separata, non selezionabile dalla UI R1.
 - Funding incompleto se API non disponibile o durante downtime; no modello di liquidazione/coda/market impact. Fee ipotizzate, nessuna valutazione di rendimento della strategia.
 - data_root applicativo non trasferisce un cluster PostgreSQL esistente.
@@ -41,8 +41,17 @@ Aggiornato il 5 dicembre 2026. La fase attuale è **R2 Intelligence in collaudo 
 - Overview mostra pressione LONG/SHORT, contributi per fattore, freschezza delle fonti e storico degli score allineato al grafico della sessione. Markets confronta spread, volatilità e quantità al miglior bid e ask con lo stesso giorno e ora locale delle settimane passate. Il profilo richiede almeno tre settimane comparabili e registra il target shadow prima e dopo il filtro.
 - La [copertura news](NEWS_SOURCES.md) riporta i feed configurati, le prove dei feed candidati e la whitelist X proposta. Il parser ha acquisito il comunicato OpenAI–Anthropic di prova; l'associazione automatica di articoli riscritti su domini diversi resta da validare e implementare.
 
+### Modello locale scelto
+
+Qwen3 1.7B **Q4_K_M** sulla GTX 1050 Ti da 4 GB. Il candidato riusa la configurazione Ollama `qwen3:1.7b`, `num_ctx=2048`, `num_predict=256`, `temperature=0.1`, `think=false`, `keep_alive=2m`. Il worker invia una richiesta di estrazione alla volta.
+
+- **Baseline V3, 220 richieste per modello.** Qwen ha ottenuto 64,82 contro 56,48 di Granite 4.2, 6 falsi allarmi su 30 contro 25 e P95 di 3,11 s contro 6,27 s. V3 si è fermato dopo la fase contesti. I risultati si riferiscono alla baseline.
+- **Prova thinking a 2.048 di contesto.** Entrambi i modelli erano interamente in GPU. Con thinking attivo e 256 token di output entrambi hanno prodotto 0/24 risposte valide per troncamento. Con 512 token, Qwen 3/5 e Granite 0/5. Sugli stessi 24 casi con thinking disattivato, Qwen ha prodotto 22/24 risposte valide.
+- **Uso in R2.** Entrambi i modelli hanno ottenuto 0/50 sui casi con direzione preferita in baseline. L'uso previsto è estrarre e citare i fatti e filtrarli per rilevanza per BTC. Il prompt richiede un legame diretto o indiretto plausibile fondato sul testo e distingue rilevanza, centralità e affidabilità dell'estrazione. Il target resta in shadow e l'esecuzione PAPER resta deterministica.
+- **Prova mirata del prompt aggiornato.** Qwen3 Q4_K_M su Ollama 0.9.6, Linux/CPU, ha restituito JSON valido e citazioni letterali in tre casi sintetici. Meteo locale e menzione incidentale di Bitcoin hanno dato `unrelated` con rilevanza 0. La decisione sui tassi con un effetto sulla liquidità ha dato `cross_asset` con rilevanza 0,6 e direzione `uncertain`. Il collaudo con il processo PAPER e la GPU dello Xeon resta aperto.
+
 ## Prossimi passi della fase R2
 
-1. **In parallelo al benchmark:** collaudare le fonti candidate già in roadmap, il collegamento tra copie dello stesso evento e il replay con prezzo e timestamp disponibili all'epoca. Usare il caso OpenAI–Anthropic come prova di copertura e uno shock sintetico separato per il caso di ingresso tardivo.
-2. **Dopo il benchmark:** scegliere modello e configurazione e verificare sullo Xeon qualità dell'estrazione, latenza e risorse con il candidato PAPER e Storj attivi.
+1. **Collaudo integrato sullo Xeon:** provare Qwen con il prompt aggiornato e la coda news in PAPER shadow. Verificare JSON, citazioni, falsi allarmi, latenza e risorse con Storj attivo.
+2. **Fonti e replay news:** collaudare i feed candidati già in roadmap, il collegamento tra copie dello stesso evento e il replay con prezzo e timestamp disponibili all'epoca. Usare il caso OpenAI–Anthropic come prova di copertura e uno shock sintetico separato per il caso di ingresso tardivo.
 3. **Prima del tag R2:** completare replay e forward test, copertura e scoring dei fattori, attribuzione dei contributi e validazione cronologica fuori campione prima di esporre una probabilità calibrata. I criteri sono nel [prompt R2](prompts/02_R2_INTELLIGENCE.md).

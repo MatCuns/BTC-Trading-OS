@@ -89,13 +89,15 @@ R2 è in collaudo sullo Xeon. Lo ZIP del candidato con SHA-256 è nell’artifac
 
 Per abilitare la modalità osservazione impostare `BTC_INTEL_ENABLED=true` in `.env` e riavviare. Usare **Intelligence** per vedere fonti, shadow e ritardi. Modalità fixture esclude connessioni di intelligence esterne. RSS iniziali sono Fed, BLS, BEA, BCE e Coinbase Status; endpoint non raggiungibili risultano degradati, senza fonti sostitutive implicite. La [lista di copertura finale](NEWS_SOURCES.md) riporta i connettori da collaudare e i profili X candidati; le fonti effettivamente attive sono visibili in Model quality and source health.
 
-Ollama è già installato sullo Xeon. Su una nuova macchina è facoltativo e si può installare da [Ollama per Windows](https://ollama.com/download/windows). Il comando seguente scarica e valuta il default attuale del candidato (`qwen3:1.7b`) con Ollama avviato su loopback. La scelta del modello e delle impostazioni sullo Xeon è in corso.
+Ollama è già installato sullo Xeon, dove è stato selezionato Qwen3 1.7B Q4_K_M con i [parametri documentati in STATUS](STATUS.md#modello-locale-scelto). Su una nuova macchina è facoltativo e si può installare da [Ollama per Windows](https://ollama.com/download/windows). Il comando seguente scarica e valuta `qwen3:1.7b` con Ollama avviato su loopback.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup_ollama.ps1 -Pull -Benchmark
 ```
 
-Per impostare il volume modelli prima del download, passare `-ModelsPath` con una cartella esistente e riavviare l'app Ollama. Verificare quantizzazione, digest, validità JSON, accuratezza del tipo, latenze e memoria nel report. Se necessario ripetere con `-CpuOnly`; per l'esecuzione normale usare `BTC_INTEL_OLLAMA_CPU_ONLY=true`. Solo dopo il benchmark locale usare `BTC_INTEL_OLLAMA_ENABLED=true` e riavviare. L'intelligence è separata dai controlli PAPER; un timeout del modello lascia osservazioni in coda per un tentativo successivo.
+Per impostare il volume modelli prima del download, passare `-ModelsPath` con una cartella esistente e riavviare l'app Ollama. Il report del benchmark indica quantizzazione, digest, validità JSON, accuratezza del tipo, latenze e memoria.
+
+Per il collaudo sullo Xeon con il modello già installato, imposta `BTC_INTEL_ENABLED=true` e `BTC_INTEL_OLLAMA_ENABLED=true` nella configurazione locale del candidato. Lascia `BTC_INTEL_OLLAMA_CPU_ONLY=false` per consentire l'offload sulla GTX 1050 Ti. Riavvia PAPER e verifica lo stato del modello in **Intelligence** e l'offload con `ollama ps` mentre vengono elaborate le notizie. Per provare il fallback CPU usa `-CpuOnly` nel benchmark oppure `BTC_INTEL_OLLAMA_CPU_ONLY=true` nel runtime. Un timeout del modello lascia osservazioni in coda per un tentativo successivo.
 
 Gli input facoltativi sono `BTC_INTEL_FRED_KEY` per dati FRED giornalieri e `BTC_INTEL_MACRO_PATH` per uno snapshot JSON locale da un provider autorizzato. Il formato macro è un array con `release_id`, `series`, `source`, `scheduled_utc` e facoltativi `published_at`, `consensus_asof`, `actual`, `consensus`, `previous`, `revision`, `surprise_scale`. Senza consenso osservabile prima della pubblicazione il campo sorpresa rimane vuoto.
 
