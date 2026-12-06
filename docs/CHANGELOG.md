@@ -1,6 +1,7 @@
 # Changelog
 
 ## R2 Intelligence — candidato
+- Selezionato Qwen3 1.7B Q4_K_M con i parametri della baseline. Il prompt distingue la rilevanza per Bitcoin dalla centralità del fatto e dall'affidabilità dell'estrazione, anche per i collegamenti macro indiretti.
 - Allineati README e guide al collaudo PAPER già avviato sullo Xeon. Registrate le prove preliminari dei feed candidati e le verifiche di replay ancora aperte.
 - Overview mostra segnali e storico allineato al grafico BTC; Markets mostra book, spread e confronto per fascia settimanale.
 - I riferimenti storici sono letti da PostgreSQL durante la sessione e il loro impatto è registrato nel target shadow.
