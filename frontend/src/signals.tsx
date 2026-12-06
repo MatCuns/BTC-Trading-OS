@@ -5,9 +5,10 @@ export type TimeRange = {start: number; end: number};
 type Point = {timestamp: string; long: number | null; short: number | null};
 type Factor = {
     expert: string; source?: string | null; availability: string; asof_utc: string | null;
-    raw_score: number | null; effective_weight: number; contribution: number | null;
+    raw_score: number | null; base_weight: number; effective_weight: number; contribution: number | null;
 };
-type Score = {long: number | null; short: number | null; coverage: number; factors: Factor[]};
+type Score = {long: number | null; short: number | null; coverage: number;
+    coverage_adjusted_net?: number | null; factors: Factor[]};
 type Profile = {
     status: string; weekday?: number; hour?: number; timezone?: string; utc_offset?: string;
     sessions?: string[]; matched_weeks?: number; sample_windows?: number;
@@ -135,14 +136,17 @@ export function Signals({snapshot, offline}: {snapshot: Overview | null; offline
             snapshot?.status !== 'ready' && <p className="system-message">{snapshot?.status === 'disabled'
                 ? 'Intelligence is off. Enable BTC_INTEL_ENABLED on this server.' : label(snapshot?.status ?? 'Waiting for first analysis')}</p>}
         {!!signal?.factors.length && <div className="table-scroll"><table aria-label="Signal source contributions">
-            <thead><tr>{['Factor', 'Source time', 'Data state', 'Score', 'Effective weight', 'Contribution'].map(title =>
+            <thead><tr>{['Factor', 'Source time', 'Data state', 'Score', 'Base weight', 'Effective weight', 'Contribution'].map(title =>
                 <th scope="col" key={title}>{title}</th>)}</tr></thead>
             <tbody>{signal.factors.map(f => <tr key={f.expert}>
                 <th scope="row">{label(f.expert)}{f.source && <small className="signal-source">{label(f.source)}</small>}</th><td>{f.asof_utc ? new Date(f.asof_utc).toLocaleString() : '—'}</td>
                 <td>{label(f.availability)}</td><td>{number(f.raw_score, 3)}</td>
-                <td>{percent(f.effective_weight)}</td><td>{number(f.contribution, 3)}</td>
+                <td>{percent(f.base_weight)}</td><td>{percent(f.effective_weight)}</td><td>{number(f.contribution, 3)}</td>
             </tr>)}</tbody>
         </table></div>}
+        {signal?.coverage_adjusted_net != null && <p className="system-message">
+            Coverage-adjusted net {number(signal.coverage_adjusted_net, 3)}
+        </p>}
         {!offline && (!!snapshot?.sources?.length || snapshot?.inputs) &&
             <details className="inset">
                 <summary>Data source status</summary>

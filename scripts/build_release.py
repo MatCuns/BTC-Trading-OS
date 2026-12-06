@@ -2,29 +2,49 @@
 
 import argparse
 import hashlib
+import json
 import subprocess
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument(
+candidate = parser.add_mutually_exclusive_group()
+candidate.add_argument(
     "--r2-candidate", action="store_true", help="Build an R2 preview for manual acceptance"
+)
+candidate.add_argument(
+    "--r2-final-rc",
+    action="store_true",
+    help="Package the verified R2 hardware acceptance candidate",
 )
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
 output = root / "release"
 output.mkdir(exist_ok=True)
-filename = (
-    "BTC-Quant-OS-v0.2.0-r2-candidate.zip" if args.r2_candidate else "BTC-Quant-OS-v0.1.0-paper.zip"
+version = (
+    "v0.2.0-r2-final-rc1"
+    if args.r2_final_rc
+    else ("v0.2.0-r2-candidate" if args.r2_candidate else "v0.1.0-paper")
 )
+filename = f"BTC-Quant-OS-{version}.zip"
 name = output / filename
 tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=root).decode().split("\0")
+compiled = root / "frontend" / "dist"
+if not (compiled / "index.html").is_file():
+    raise SystemExit("Compile the frontend before packaging the release.")
+manifest = {
+    "version": version,
+    "sha": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip(),
+    "schema": "0002" if args.r2_candidate or args.r2_final_rc else "0001",
+    "environment": "INTERNAL_PAPER",
+}
 with ZipFile(name, "w", ZIP_DEFLATED) as archive:
     for file in tracked:
         if file and not file.startswith((".git/", ".env")):
             archive.write(root / file, "BTC-Quant-OS/" + file)
     archive.write(root / ".env.example", "BTC-Quant-OS/.env.example")
-    for path in (root / "frontend" / "dist").rglob("*"):
+    archive.writestr("BTC-Quant-OS/release-manifest.json", json.dumps(manifest, indent=2))
+    for path in compiled.rglob("*"):
         if path.is_file():
             archive.write(path, "BTC-Quant-OS/" + str(path.relative_to(root)))
 digest = hashlib.sha256(name.read_bytes()).hexdigest()

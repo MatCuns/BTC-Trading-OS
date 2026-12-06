@@ -30,3 +30,30 @@ I test automatici sono definiti nella [CI](../.github/workflows/ci.yml). La colo
 7. Solo dopo, lascia il feed pubblico PAPER in osservazione e misura CPU/RAM, disco e disconnessioni. Nessuna performance di trading è validata da pochi ordini di prova.
 
 Registra versione, data, esito locale e prove ancora aperte. Per il candidato R2, consulta [STATUS](STATUS.md) e i criteri del [prompt R2](prompts/02_R2_INTELLIGENCE.md).
+
+## Tracciabilità R2
+
+| Criterio del master R2 | Stato iniziale a 426b311 | Percorso e verifica software | Limite o gate target |
+| --- | --- | --- | --- |
+| Macro e calendario | RSS e snapshot; score assente | `optional.py` elabora sorpresa con consenso osservabile e scala. `service.py` acquisisce calendario BLS e serie ufficiali. Fixture su dati mancanti, revisioni e scadenza. | Consensus e serie commerciali restano opt-in; osservare copertura e 403 sul target. |
+| Cross Asset | Snapshot FRED con differenze; score assente | `context.py` usa coppie giornaliere e misura cambio di segno 10/20. Riuso di query storiche limitate. Test su coppie e astensione. | FRED richiede chiave; accesso, licenza e quantità di dati effettivi restano da verificare. |
+| Microstructure e profilo | Flusso e confronti storici operativi | `service.py` espone shock di volume relativo, depth e accordo con gli aggressor. `profile.py` mantiene fasce, DST, settimane comparabili e gate. | Le serie storiche precedenti possono avere lacune; accumulo automatico. |
+| Derivatives e Breadth | Dati presenti senza score | OI con prezzo corroborato, indice ETH/BTC e campioni ETH-USDC in `service.py`. Test su freshness/strumento. | Basis spot USD, dominance, flow stablecoin e liquidazioni richiedono dati compatibili; nessuna stima sostitutiva. |
+| News e diffusione | Riprese con link; score basato sulla direzione estratta | `sources.py` associa solo concordanze univoche; `store.py` conserva la provenienza. Fixture di smentita, dato nuovo e fonte ambigua. `service.py` richiede un movimento concorde per lo score. | La conferma indipendente e il valore della diffusione vanno valutati con evidenze reali. |
+| Timing e calibrazione | Shadow e replay sintetico; campioni etichettati esterni | `timing.py`, `research.py` e `store.py` raccolgono esiti a 30 minuti. Replay PostgreSQL controlla latenze e persistenza idempotente. | Accumulare campione cronologico e valutare Brier/reliability. Probabilità `Uncalibrated`. |
+| Protezione PAPER | Pipeline shadow; cap sperimentale assente | `engine.py` applica solo su opt-in il limite agli ingressi automatici. Regolazioni, riduzioni e latch R1 mantengono le loro regole. | Provare il cap sul target solo in una sessione PAPER dedicata se si intende abilitarlo. |
+| Analytics | Metriche aggregate e coorti di base | `research.py` calcola curve, varianza, turnover, MAE/MFE e coorti per snapshot antecedente all'ingresso. Il frontend conserva la distinzione tra risultati simulati e contesto. | Campioni minimi e qualità dello storico condizionano le metriche. |
+| Release, persistenza e risorse | ZIP candidato con UI compilata | Manifest, checksum, suite Linux/Windows e smoke Windows. Revisione SQL 0002. `doctor.ps1` raccoglie misure redatte su richiesta. | Lo Xeon non è un runner. Uptime, capacità, provider e stabilità del pacchetto richiedono collaudo reale. |
+
+### Collaudo finale sullo Xeon
+
+| Verifica | PASS atteso | Evidenza da riportare |
+| --- | --- | --- |
+| Avvio e ledger | Checksum uguale, manifest atteso, salute DB e riconciliazione vere, PAPER con LIVE off, kill switch inserito e Reference Strategy OFF. | Manifest, report redatto e conferma che storico e ledger sono disponibili. |
+| Feed | Quote OKX EEA fresche entro la soglia configurata, aggiornate anche durante il soak. RSS indicano un esito. | Feed e motivo BLS/OpenAI, eventuali limiti esterni distinti dai guasti del processo. |
+| Qwen integrato | Modello scelto e un risultato `Validated Local Extraction` al passaggio di un evento idoneo. | Latenza dell'ultima estrazione, eventuali errori, coda campionata e VRAM osservata. |
+| Intelligence | Stati e motivazioni coerenti, target in shadow, fattori con dati coerenti, profilo storico aggiornato quando ci sono settimane sufficienti. | Sessioni, coverage, esiti sintetici da CI per le situazioni assenti e osservazioni live effettive. |
+| Soak | A processo e Storj attivi, nessun arresto del bot, fallimento persistente del feed critico o esaurimento risorse. | Report JSONL dall'inizio alla fine, ultimo doctor e differenza spazio/DB. |
+| Gate quantitativo | Modello e orizzonte dichiarati, campione minimo e holdout. Evidenza R2 prima di decidere R3. | Sample, Brier, baseline e reliability oppure `insufficient observations`. |
+
+Per una mancata opportunità spontanea usa NOT TESTED. Per un provider non configurato usa SKIP con motivo. Un FAIL su dati/ledger, profilo software o sicurezza blocca il passaggio a R3. Una prova PAPER del cap si fa soltanto con azione esplicita, in una finestra separata, partendo flat. Confronta audit e target della Reference Strategy, poi reinserisci il kill switch, disattiva la strategia e ripristina `BTC_INTEL_PAPER_FILTER_ENABLED=false`. Nessun ordine reale.

@@ -1,6 +1,6 @@
 # Contributing
 
-Start with [AGENTS.md](AGENTS.md) and [docs/STATUS.md](docs/STATUS.md). R1 implements an internal PAPER terminal. Keep software verification separate from acceptance on the owner's Windows server.
+Start with [AGENTS.md](AGENTS.md) and [docs/STATUS.md](docs/STATUS.md). R1 implements the internal PAPER terminal and R2 its intelligence and research pipeline. Keep software verification, acceptance on the owner's Windows server, and quantitative evidence separate.
 
 ## Change workflow
 1. Describe the observable behavior, failure cases and relevant environment.

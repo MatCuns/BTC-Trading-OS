@@ -12,9 +12,15 @@ from fastapi.testclient import TestClient
 from btc_os.api import create_app
 from btc_os.config import Settings
 from btc_os.domain import now
-from btc_os.intel.context import composite, order_flow, sessions
+from btc_os.intel.context import (
+    composite,
+    cross_asset_pressure,
+    derivatives_pressure,
+    order_flow,
+    sessions,
+)
 from btc_os.intel.models import Document, Event, Extraction
-from btc_os.intel.sources import RSS_FEEDS, Feed, extract, parse_feed
+from btc_os.intel.sources import RSS_FEEDS, Feed, coverage_match, extract, parse_feed
 from btc_os.intel.store import IntelStore
 from btc_os.intel.timing import assess
 
@@ -47,6 +53,8 @@ def test_feed_deduplicates_content_and_rejects_untrusted_publisher():
     assert not parse_feed(rss("Headline", "https://evil.test/story", publication), FEED, stamp)
     with pytest.raises(ValueError):
         parse_feed(b"<!DOCTYPE rss><rss/>", FEED, stamp)
+    with pytest.raises(ValueError, match="feed document root"):
+        parse_feed(b"<html><body>Intermediary page</body></html>", FEED, stamp)
     item = parse_feed(rss("Headline", date=""), FEED, stamp)[0]
     assert item.published_at is None
 
@@ -110,6 +118,44 @@ async def test_rss_failure_reports_http_status(tmp_path, monkeypatch):
         report.assert_awaited_once_with("bls", False, "http_403")
     finally:
         intel.close()
+
+
+async def test_ollama_outage_leaves_pending_document_available(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    from btc_os.intel.service import Intelligence
+
+    intel = Intelligence(
+        Settings(data_root=tmp_path, intel_ollama_enabled=True, _env_file=None),
+        lambda: (None, 0, 0, 0),
+        AsyncMock(),
+    )
+    pending = Mock(return_value=[event(now()).document])
+    save = Mock()
+    report = AsyncMock(side_effect=asyncio.CancelledError)
+    monkeypatch.setattr(intel.store, "pending", pending)
+    monkeypatch.setattr(intel.store, "event", save)
+    monkeypatch.setattr(intel, "report", report)
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda request: httpx.Response(503))
+        ) as client:
+            with pytest.raises(asyncio.CancelledError):
+                await intel.extraction_loop(client)
+        report.assert_awaited_once_with("ollama", False, "http_503")
+        save.assert_not_called()
+    finally:
+        intel.close()
+
+
+async def test_x_429_has_no_document_and_no_retry_inside_request():
+    from btc_os.intel.optional import x_documents
+
+    transport = httpx.MockTransport(lambda request: httpx.Response(429))
+    async with httpx.AsyncClient(transport=transport) as client:
+        with pytest.raises(httpx.HTTPStatusError) as error:
+            await x_documents(client, "test-fixture", "123", now())
+    assert error.value.response.status_code == 429
 
 
 def event(stamp):
@@ -336,6 +382,151 @@ def test_macro_never_imputes_consensus_and_requires_point_in_time():
     assert with_consensus.surprise(stamp) == pytest.approx(1.0)
     assert with_consensus.surprise(stamp - timedelta(seconds=1)) is None
     assert with_consensus.model_copy(update={"consensus_asof": stamp}).surprise(stamp) is None
+
+
+def test_macro_scoring_uses_latest_observable_inflation_surprise():
+    from btc_os.intel.optional import MacroRelease, macro_signal
+
+    stamp = now()
+    release = MacroRelease(
+        release_id="cpi-synthetic",
+        series="CPI",
+        source="fixture",
+        scheduled_utc=stamp,
+        published_at=stamp,
+        consensus_asof=stamp - timedelta(minutes=5),
+        actual=3.0,
+        consensus=2.8,
+        surprise_scale=0.2,
+    )
+    upcoming = release.model_copy(
+        update={
+            "release_id": "future",
+            "scheduled_utc": stamp + timedelta(hours=1),
+            "published_at": stamp + timedelta(hours=1),
+        }
+    )
+    result = macro_signal([release, upcoming], stamp)
+    assert result.score is not None and result.score < 0
+    assert result.supporting_event_ids == [release.release_id]
+    assert macro_signal([release], stamp + timedelta(hours=7)).score is None
+    assert macro_signal([release.model_copy(update={"revision": 1})], stamp).score is None
+
+
+def test_official_calendar_timestamps_follow_new_york_dst():
+    from datetime import UTC, datetime
+
+    from btc_os.intel.optional import bls_schedule
+
+    data = b"""BEGIN:VCALENDAR
+BEGIN:VEVENT
+DTSTART;TZID=US-Eastern:20261103T083000
+SUMMARY:Employment Situation
+END:VEVENT
+END:VCALENDAR
+"""
+    stamp = datetime(2026, 11, 3, 10, tzinfo=UTC)
+    assert bls_schedule(data, stamp) == [
+        (datetime(2026, 11, 3, 13, 30, tzinfo=UTC), "Employment Situation")
+    ]
+
+
+def test_paired_cross_asset_scoring_and_regime_breakdown():
+    from datetime import date
+    from math import exp
+
+    start = date(2026, 8, 1)
+    points = [(start, 100.0)]
+    for i in range(1, 23):
+        points.append((start + timedelta(days=i), points[-1][1] * exp(0.01 * (i % 5 - 2))))
+    points[-1] = (points[-1][0], points[-2][1] * 1.05)
+    btc = {day: price**2 for day, price in points}
+    score, quality, _ = cross_asset_pressure({"asset": points}, btc)
+    assert score is not None and score > 0
+    assert quality > 0
+    assert cross_asset_pressure({"asset": points}, {})[:2] == (None, 0)
+
+
+def test_derivative_score_requires_fresh_oi_change_and_instrument_match():
+    stamp = now()
+    current = quote("65000", stamp=stamp)
+    previous = (stamp - timedelta(minutes=1), current.inst_id, 100.0, 66000.0)
+    score, _ = derivatives_pressure(previous, stamp, current, 110.0)
+    assert score is not None and score < 0
+    assert derivatives_pressure(previous, stamp, current, 90.0)[0] is None
+    assert (
+        derivatives_pressure(
+            previous, stamp, current.model_copy(update={"inst_id": "other"}), 110.0
+        )[0]
+        is None
+    )
+
+
+def test_unlinked_coverage_requires_unique_matching_facts():
+    stamp = now()
+    primary = event(stamp).document.model_copy(
+        update={
+            "title": "OpenAI Anthropic disclose joint cryptography research findings",
+            "excerpt": "Joint disclosure describes cryptography research findings and coordinated technical review.",
+        }
+    )
+    copy = primary.model_copy(
+        update={
+            "source": "coindesk",
+            "verified_source": False,
+            "published_at": stamp,
+            "title": "Anthropic and OpenAI disclose joint cryptography research findings",
+        }
+    )
+    assert coverage_match(copy, [primary]) == primary
+    assert (
+        coverage_match(copy, [primary, primary.model_copy(update={"event_key": "different"})])
+        is None
+    )
+    denial = copy.model_copy(
+        update={"title": "OpenAI Anthropic denies joint cryptography research findings"}
+    )
+    assert coverage_match(denial, [primary]) is None
+    newer = copy.model_copy(
+        update={"excerpt": copy.excerpt + " The update identifies 12 affected products."}
+    )
+    assert coverage_match(newer, [primary]) is None
+
+
+def test_joint_cryptography_statement_remains_indeterminate_for_btc(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    from btc_os.intel.service import Intelligence
+
+    stamp = now()
+    item = event(stamp)
+    original = item.document.model_copy(
+        update={
+            "source": "openai",
+            "title": "OpenAI and Anthropic joint cryptography statement",
+            "excerpt": "A joint disclosure discusses research without naming Bitcoin.",
+        }
+    )
+    extraction = item.extraction.model_copy(
+        update={
+            "asset_scope": "unrelated",
+            "directional_implication": "uncertain",
+            "relevance": 0,
+        }
+    )
+    item = item.model_copy(update={"document": original, "extraction": extraction})
+    intel = Intelligence(
+        Settings(data_root=tmp_path, _env_file=None), lambda: (None, 0, 0, 0), AsyncMock()
+    )
+    reference = Mock()
+    monkeypatch.setattr(intel.store, "reference", reference)
+    try:
+        signals, eligible = intel.news_signals([item], stamp, quote(stamp=stamp))
+        assert not eligible
+        assert next(signal for signal in signals if signal.expert == "news").score is None
+        reference.assert_not_called()
+    finally:
+        intel.close()
 
 
 def test_social_filter_rejects_reposts_and_unconfirmed_sources():

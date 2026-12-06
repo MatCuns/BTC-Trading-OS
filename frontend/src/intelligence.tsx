@@ -24,6 +24,7 @@ type NewsStory = {
     primary: Document | null;
     documents: Document[];
     coverage_sources: string[];
+    associations?: Record<string, string>;
 };
 type Intel = {
     status: string;
@@ -34,7 +35,8 @@ type Intel = {
     regime?: Record<string, string>;
     composite_score?: number | null;
     coverage?: number;
-    calibration?: {status: string; n: number};
+    calibration?: {status: string; n: number; brier?: number; baseline_brier?: number;
+        reliability?: {score_bin: number; predicted: number; observed: number; n: number}[]};
     sources?: {source: string; state: string; errors: number; successes: number; detail: string}[];
     inputs?: Record<string, string>;
     experts?: Evidence[];
@@ -49,7 +51,8 @@ type Intel = {
         reason: string;
         market_move_bps?: Record<string, number | null>;
         event: {news_age_seconds: number; ingestion_delay_seconds: number;
-                processing_delay_seconds: number; priced_in_score: number | null} | null;
+                processing_delay_seconds: number; priced_in_score: number | null;
+                reaction_phase?: string} | null;
     };
 };
 
@@ -104,6 +107,7 @@ export function Intelligence() {
             <strong>{document.title}</strong>
             <p>{label(document.source)}{document.verified_source === false && ' · Unconfirmed coverage'} · {label(document.novelty)} · Published {timestamp(document.published_at)} · Observed {timestamp(document.first_seen_at)}</p>
             {event && <p>{event.extraction?.directional_implication ?? event.status} · Analyzed {timestamp(event.processed_at)}</p>}
+            {event?.extraction?.uncertainty_reason && <p>{event.extraction.uncertainty_reason}</p>}
         </div>;
     };
 
@@ -127,6 +131,7 @@ export function Intelligence() {
                     <div><span>Acquisition delay (min)</span><code>{number(state.shadow.event.ingestion_delay_seconds / 60, 1)}</code></div>
                     <div><span>Processing delay (s)</span><code>{number(state.shadow.event.processing_delay_seconds, 1)}</code></div>
                     <div><span>Priced-in score (0–1)</span><code>{number(state.shadow.event.priced_in_score)}</code></div>
+                    <div><span>Observed price reaction</span><code>{label(state.shadow.event.reaction_phase ?? 'unavailable')}</code></div>
                 </>}
                 <div><span>Priced-in probability</span><code>Uncalibrated</code></div>
             </div>
@@ -160,7 +165,11 @@ export function Intelligence() {
                             <summary>{outlets > 0
                                 ? `Recent coverage from ${outlets} outlet${outlets === 1 ? '' : 's'}`
                                 : 'Related observations'}</summary>
-                            {related.map(renderDocument)}
+                            {related.map(document => <div key={document.id}>
+                                {renderDocument(document)}
+                                {'associations' in story && !!story.associations?.[document.id] &&
+                                    <p>{story.associations[document.id]}</p>}
+                            </div>)}
                         </details>}
                     </div></div>;
                 })}
@@ -174,6 +183,19 @@ export function Intelligence() {
                 {state.sources?.map(source => <div key={source.source}><span>{label(source.source)} · {source.state}</span>
                     <code>{label(source.detail)} · {source.errors}/{source.errors + source.successes} calls failed</code></div>)}
             </div>
+            {!!state.calibration?.reliability?.length && <details className="inset">
+                <summary>Chronological holdout reliability</summary>
+                <p>Brier {number(state.calibration.brier, 3)} · Constant baseline {number(state.calibration.baseline_brier, 3)}</p>
+                <svg viewBox="0 0 220 140" width="220" role="img" aria-label="Predicted versus observed holdout frequency">
+                    <line x1="25" y1="115" x2="195" y2="15" stroke="#647781"/>
+                    {state.calibration.reliability.map(bin => <circle key={bin.score_bin}
+                        cx={25 + 170 * bin.predicted} cy={115 - 100 * bin.observed} r="4" fill="#4fe0b6">
+                        <title>{bin.n} observations</title>
+                    </circle>)}
+                    <text x="60" y="134" fill="currentColor">Predicted frequency</text>
+                </svg>
+                <p>Vertical axis shows observed frequency.</p>
+            </details>}
         </section>
     </>;
 }

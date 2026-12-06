@@ -57,3 +57,5 @@ L'intelligence riusa il REST pubblico EEA su `https://eea.okx.com` e il connetto
 Riferimento [API EEA v5](https://my.okx.com/docs-v5/en/). Nessuna credenziale, verifica di conto o funzione d'ordine aggiunta. Compatibilità dei campi opzionali sul feed effettivo da verificare individualmente.
 
 Probe pubblico puntuale, 5 dicembre 2026: il prodotto EEA `BTC-USD_UM_XPERP-310404` ha restituito codice 0 e i campi attesi per depth, open interest, funding indicativo e mark. I ticker ETH-BTC e USDC-USDT hanno risposto con codice 0. USDT-USDC ha restituito 51001 e non viene richiesto. È una prova puntuale dalla rete di sviluppo; la stabilità sullo Xeon resta da misurare.
+
+6 dicembre 2026: ticker pubblico verificato per ETH-USDC (code 0). BTC-USD ed ETH-USD hanno restituito 51001. ETH-USDC è contesto per volatilità e correlazione con BTC, con denominazione esplicita. La basis spot in USD rimane indisponibile; il differenziale last/mark ha un nome distinto.

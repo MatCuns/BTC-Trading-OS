@@ -125,6 +125,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {name: compiled-terminal, path: frontend/dist}
       - run: python scripts/build_release.py
+      - name: Package cumulative R2 Final RC from verified main
+        run: python scripts/build_release.py --r2-final-rc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r2-final-rc-windows
+          path: 'release/*r2-final-rc1.zip*'
+          if-no-files-found: error
       - uses: actions/github-script@v7
         with:
           script: |
@@ -139,7 +146,7 @@ jobs:
             const release = await github.rest.repos.createRelease({owner, repo, tag_name: tag,
               target_commitish: context.sha, name: 'BTC Quant OS · R1 PAPER', draft: false, prerelease: false,
               body: fs.readFileSync('docs/RELEASE_R1.md', 'utf8')});
-            for (const name of fs.readdirSync('release')) {
+            for (const name of fs.readdirSync('release').filter(name => name.includes(tag))) {
               const data = fs.readFileSync('release/' + name);
               await github.rest.repos.uploadReleaseAsset({owner, repo, release_id: release.data.id,
                 name, data, headers: {'content-type': 'application/octet-stream', 'content-length': data.length}});

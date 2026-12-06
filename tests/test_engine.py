@@ -12,6 +12,21 @@ from btc_os.risk import RiskRejected
 D = Decimal
 
 
+async def test_experimental_reference_filter_caps_only_new_automatic_exposure(engine):
+    tick = quote()
+    assert engine.guarded_reference_target(tick, D(".25")) == D(".25")
+    engine.settings.intel_paper_filter_enabled = True
+    assert engine.guarded_reference_target(tick, D(".25")) is None
+    engine.reference_entry_cap = lambda *_: D(".15")
+    assert engine.guarded_reference_target(tick, D(".25")) == D(".15")
+    assert engine.ledger.decisions[-1]["action"] == "REFERENCE_ENTRY_FILTER"
+    await engine.target(request("manual", "0.25"))
+    assert engine.ledger.account.quantity > 0
+    engine.reference_entry_cap = None
+    assert engine.guarded_reference_target(tick, D(".05")) == D(".05")
+    assert engine.guarded_reference_target(tick, D("-.25")) == 0
+
+
 def request(cid="orderA", target="0.25", **kwargs):
     return TargetRequest(client_id=cid, target=D(target), **kwargs)
 

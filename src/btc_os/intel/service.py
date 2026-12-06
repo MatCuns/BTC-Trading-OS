@@ -1,12 +1,17 @@
 import asyncio
 import math
 import uuid
+from collections import deque
 from collections.abc import Awaitable, Callable, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
+from decimal import Decimal
+from statistics import StatisticsError, correlation, median, stdev
+from time import perf_counter
 from typing import Any
 from xml.etree.ElementTree import ParseError
+from zoneinfo import ZoneInfo
 
 import httpx
 from pydantic import ValidationError
@@ -18,14 +23,17 @@ from btc_os.engine import ReferenceStrategy
 from btc_os.intel.context import (
     EXPERTS,
     FRED_SERIES,
+    cross_asset_pressure,
+    derivatives_pressure,
     directional_scores,
     finite,
     order_flow,
     sessions,
 )
 from btc_os.intel.models import Event, Expert, Signal
-from btc_os.intel.optional import read_macro, x_documents
-from btc_os.intel.profile import MarketProfile
+from btc_os.intel.optional import bls_schedule, macro_signal, read_macro, x_documents
+from btc_os.intel.profile import MarketProfile, historical_slots
+from btc_os.intel.research import Outcome, calibration_report, residual_move_bps
 from btc_os.intel.sources import (
     MODEL,
     OLLAMA_URL,
@@ -65,14 +73,26 @@ class Intelligence:
         self.context: dict[Expert, Signal] = {}
         self.snapshot: dict[str, Any] = {"mode": "shadow", "status": "starting"}
         self.macro_context: Signal | None = None
+        self.bls_context: dict[str, float | int | str | None] = {}
         self.last_eth_btc: tuple[datetime, float] | None = None
+        self.last_eth_usdc: tuple[datetime, str, float, float] | None = None
+        self.eth_btc_returns: deque[tuple[float, float]] = deque(maxlen=30)
+        self.previous_derivatives: tuple[datetime, str, float, float] | None = None
         self.advanced_market: dict[str, float] = {}
         self.previous_flow: tuple[str, float, float, int] | None = None
+        self.flow_samples: deque[float] = deque(maxlen=60)
+        self.flow_profile: tuple[tuple[str, datetime], list[float]] | None = None
         self.local_strategy = ReferenceStrategy()
         self.last_quote: datetime | None = None
         self.strategy_instrument: str | None = None
         self.model_identity = MODEL
         self.model_checked_at: datetime | None = None
+        self.calibration: dict[str, Any] = {"status": "insufficient_observations", "n": 0}
+        self.calibration_instrument: str | None = None
+        self.calibration_checked_at: datetime | None = None
+        self.last_extraction_ms: float | None = None
+        self.queue_sample = 0
+        self.database_bytes: int | None = None
 
     async def report(self, name: str, ok: bool, detail: str) -> None:
         record = self.health.record(name, ok, detail)
@@ -85,7 +105,11 @@ class Intelligence:
             error = None
             try:
                 content, tag = await retrieve(
-                    client, feed.url, {"If-None-Match": state.etag} if state.etag else None
+                    client,
+                    feed.url,
+                    {"If-None-Match": state.etag} if state.etag else None,
+                    max_bytes=feed.max_bytes,
+                    timeout_seconds=feed.timeout_seconds,
                 )
                 if content is not None:
                     items = parse_feed(content, feed, now())
@@ -112,6 +136,58 @@ class Intelligence:
                 self.config.intel_news_poll_seconds * min(8, 2 ** min(state.failures, 3))
             )
 
+    async def bls_observations(self, client: httpx.AsyncClient) -> None:
+        # Official unregistered API. Observation periods do not identify release
+        # timestamps or pre-release consensus, so these rows are contextual.
+        import json
+
+        while True:
+            stamp = now()
+            values: dict[str, float | int | str | None] = {"source": "BLS Public Data API"}
+            for label, series in (("CPI-U", "CUUR0000SA0"), ("Nonfarm payrolls", "CES0000000001")):
+                try:
+                    body, _ = await retrieve(
+                        client, f"https://api.bls.gov/publicAPI/v1/timeseries/data/{series}"
+                    )
+                    payload = json.loads(body or b"null")
+                    if (
+                        not isinstance(payload, dict)
+                        or payload.get("status") != "REQUEST_SUCCEEDED"
+                    ):
+                        continue
+                    rows = payload["Results"]["series"]
+                    if len(rows) != 1 or rows[0]["seriesID"] != series:
+                        continue
+                    latest = next(row for row in rows[0]["data"] if row["period"] != "M13")
+                    values[label] = finite(latest["value"])
+                    values[label + " observation"] = latest["year"] + "-" + latest["period"][1:]
+                except (
+                    httpx.HTTPError,
+                    TimeoutError,
+                    ValueError,
+                    TypeError,
+                    KeyError,
+                    StopIteration,
+                ):
+                    continue
+            found = (len(values) - 1) // 2
+            await self.report("bls_api", found > 0, f"{found}/2 official observations")
+            try:
+                body, _ = await retrieve(
+                    client, "https://www.bls.gov/schedule/news_release/bls.ics"
+                )
+                calendar = bls_schedule(body or b"", stamp)
+                if calendar:
+                    values["next BLS release UTC"] = calendar[0][0].isoformat()
+                    values["next BLS release"] = calendar[0][1]
+                await self.report("bls_calendar", True, f"{len(calendar)} next-week releases")
+            except httpx.HTTPStatusError as exc:
+                await self.report("bls_calendar", False, f"http_{exc.response.status_code}")
+            except (httpx.HTTPError, TimeoutError, ValueError):
+                await self.report("bls_calendar", False, "calendar_unavailable")
+            self.bls_context = values if len(values) > 1 else {}
+            await asyncio.sleep(6 * 3600 - max(0, (now() - stamp).total_seconds()))
+
     async def extraction_loop(self, client: httpx.AsyncClient) -> None:
         if not self.config.intel_ollama_enabled:
             return
@@ -120,6 +196,7 @@ class Intelligence:
             delay = 30
             try:
                 items = await asyncio.to_thread(self.store.pending, now() - timedelta(hours=24), 8)
+                self.queue_sample = len(items)
                 for doc in items:
                     stamp = now()
                     try:
@@ -138,12 +215,14 @@ class Intelligence:
                                 break
                             self.model_identity = f"{MODEL}@{info['digest']}"
                             self.model_checked_at = stamp
+                        request_start = perf_counter()
                         item, _ = await extract(
                             client,
                             doc.title,
                             doc.excerpt,
                             cpu_only=self.config.intel_ollama_cpu_only,
                         )
+                        self.last_extraction_ms = round((perf_counter() - request_start) * 1000, 1)
                     except httpx.HTTPStatusError as exc:
                         # Provider errors leave documents durable and pending for retry.
                         await self.report("ollama", False, f"http_{exc.response.status_code}")
@@ -235,35 +314,10 @@ class Intelligence:
             stamp = now()
             try:
                 rows = await asyncio.to_thread(read_macro, self.config.intel_macro_path)
-                candidates = [row for row in rows if row.scheduled_utc <= stamp + timedelta(days=1)]
-                newest = max(
-                    candidates, key=lambda row: (row.scheduled_utc, row.revision), default=None
-                )
-                if newest is not None:
-                    published = newest.published_at is not None and newest.published_at <= stamp
-                    self.macro_context = Signal(
-                        expert="macro",
-                        asof_utc=stamp,
-                        expiry_utc=stamp + timedelta(minutes=5),
-                        horizon="scheduled",
-                        availability="delayed",
-                        evidence_count=len(candidates),
-                        values={
-                            "source": newest.source,
-                            "series": newest.series,
-                            "release_id": newest.release_id,
-                            "revision": newest.revision,
-                            "scheduled_utc": newest.scheduled_utc.isoformat(),
-                            "actual": newest.actual if published else None,
-                            "consensus": newest.consensus
-                            if newest.consensus_asof and newest.consensus_asof <= stamp
-                            else None,
-                            "previous": newest.previous if published else None,
-                            "surprise": newest.surprise(stamp),
-                        },
-                    )
-                await self.report("structured_macro", bool(candidates), "configured_snapshot")
+                self.macro_context = macro_signal(rows, stamp)
+                await self.report("structured_macro", True, "configured_snapshot")
             except (OSError, ValueError, ValidationError):
+                self.macro_context = None
                 await self.report("structured_macro", False, "invalid_or_missing_snapshot")
             await asyncio.sleep(120)
 
@@ -272,7 +326,10 @@ class Intelligence:
             return
         while True:
             stamp = now()
+            local = stamp.astimezone(ZoneInfo("America/New_York"))
+            vintage = local.date() - timedelta(days=1)
             values: dict[str, float | int | str | None] = {}
+            series: dict[str, list[tuple[date, float]]] = {}
             failures = 0
             for key, name in FRED_SERIES.items():
                 try:
@@ -283,31 +340,62 @@ class Intelligence:
                             "series_id": key,
                             "file_type": "json",
                             "sort_order": "desc",
-                            "limit": 4,
+                            "limit": 32,
+                            "realtime_start": vintage.isoformat(),
+                            "realtime_end": vintage.isoformat(),
                         },
                         timeout=10,
                     )
                     response.raise_for_status()
-                    rows = [r for r in response.json()["observations"] if r["value"] != "."]
-                    values[name] = finite(rows[0]["value"])
-                    values[name + " date"] = rows[0]["date"]
+                    rows = sorted(
+                        (date.fromisoformat(r["date"]), finite(r["value"]))
+                        for r in response.json()["observations"]
+                        if r["value"] != "."
+                    )
+                    latest_date, latest = rows[-1]
+                    if not timedelta(0) <= vintage - latest_date <= timedelta(days=7):
+                        raise ValueError("Stale daily series")
+                    series[name] = rows
+                    values[name] = latest
+                    values[name + " date"] = latest_date.isoformat()
                     if len(rows) >= 2:
-                        values[name + " change"] = round(
-                            finite(rows[0]["value"]) - finite(rows[1]["value"]), 6
-                        )
+                        values[name + " change"] = round(latest - rows[-2][1], 6)
                 except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
                     failures += 1
                 await asyncio.sleep(0.5)
+            quote, _, _, _ = self.market()
+            btc: dict[date, float] = {}
+            if quote and quote.source == "OKX_EEA_PUBLIC" and series:
+                dates = sorted({day for rows in series.values() for day, _ in rows})
+                ends = {
+                    datetime.combine(day + timedelta(days=1), time(), local.tzinfo): day
+                    for day in dates
+                }
+                with suppress(SQLAlchemyError):
+                    closes = await asyncio.to_thread(
+                        self.store.profile_samples,
+                        quote,
+                        [end - timedelta(minutes=1) for end in ends],
+                        1,
+                        stamp,
+                    )
+                    btc = {
+                        ends[row.timestamp]: row.price for row in closes if row.timestamp in ends
+                    }
+            score, quality, evidence = cross_asset_pressure(series, btc)
             self.context["cross_asset"] = Signal(
                 expert="cross_asset",
                 asof_utc=stamp,
                 expiry_utc=stamp + timedelta(hours=6),
                 horizon="daily",
-                availability=("market_closed" if stamp.weekday() >= 5 else "delayed")
+                availability=("market_closed" if local.weekday() >= 5 else "delayed")
                 if values
                 else "unavailable",
                 evidence_count=len(FRED_SERIES) - failures,
+                score=score,
+                quality=quality,
                 values=values
+                | evidence
                 | {"source": "FRED", "availability_basis": "observation date; daily series"},
             )
             await self.report("fred", bool(values), f"{failures} missing series")
@@ -320,7 +408,9 @@ class Intelligence:
             quote, _, _, _ = self.market()
             if quote and quote.source == "OKX_EEA_PUBLIC":
                 await asyncio.gather(
-                    self.derivatives(client, quote), self.breadth(client), self.depth(client, quote)
+                    self.derivatives(client, quote),
+                    self.breadth(client, quote),
+                    self.depth(client, quote),
                 )
             await asyncio.sleep(60)
 
@@ -381,23 +471,33 @@ class Intelligence:
             and mark > 0
             and abs((stamp - quote.timestamp).total_seconds()) < 10
         ):
-            values["last_mark_basis_bps"] = (float(quote.last) / mark - 1) * 10000
+            values["last_mark_diff_bps"] = (float(quote.last) / mark - 1) * 10000
+        values["spot_basis"] = (
+            None  # The exact USD spot ticker is unavailable in tested EEA discovery.
+        )
+        contracts = values.get("open_interest_contracts")
+        observed_oi = contracts if isinstance(contracts, float) and contracts > 0 else None
+        score, evidence = derivatives_pressure(self.previous_derivatives, stamp, quote, observed_oi)
+        if observed_oi is not None and 0 <= (stamp - quote.timestamp).total_seconds() <= 10:
+            self.previous_derivatives = (stamp, quote.inst_id, observed_oi, float(quote.last))
         # The mark differential is not a spot basis. Indicative funding is contextual.
         self.context["derivatives"] = Signal(
             expert="derivatives",
             asof_utc=stamp,
             expiry_utc=stamp + timedelta(minutes=3),
-            horizon="snapshot",
+            horizon="1m",
             availability="real_time" if count else "unavailable",
             evidence_count=count,
-            values=values,
+            score=score,
+            quality=0.5 if score is not None else 0,
+            values=values | evidence,
         )
         await self.report("okx_derivatives", count > 0, f"{count}/3 fields present")
 
-    async def breadth(self, client: httpx.AsyncClient) -> None:
+    async def breadth(self, client: httpx.AsyncClient, quote: Quote) -> None:
         stamp = now()
         values: dict[str, float | int | str | None] = {}
-        for inst in ("ETH-BTC", "USDC-USDT"):
+        for inst in ("ETH-BTC", "ETH-USDC", "USDC-USDT"):
             try:
                 row = (await self.public(client, "/api/v5/market/ticker", {"instId": inst}))[0]
                 if row["instId"] != inst or abs(stamp.timestamp() - int(row["ts"]) / 1000) > 60:
@@ -408,24 +508,55 @@ class Intelligence:
             except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
                 continue
         eth_btc = values.get("ETH-BTC")
+        score = None
         if isinstance(eth_btc, float):
             previous = self.last_eth_btc
             self.last_eth_btc = (stamp, eth_btc)
             if previous and stamp - previous[0] <= timedelta(minutes=3):
-                values["eth_btc_change_bps"] = (eth_btc / previous[1] - 1) * 10000
+                change = math.log(eth_btc / previous[1]) * 10000
+                values["eth_btc_change_bps"] = change
+                score = math.tanh(change / 25) if change else None
         stable = values.get("USDC-USDT")
         if isinstance(stable, float):
             values["stablecoin_relative_deviation_bps"] = (stable - 1) * 10000
+        eth_usdc = values.get("ETH-USDC")
+        observed = len(values.keys() & {"ETH-BTC", "ETH-USDC", "USDC-USDT"})
+        if isinstance(eth_usdc, float) and 0 <= (stamp - quote.timestamp).total_seconds() <= 10:
+            prior = self.last_eth_usdc
+            self.last_eth_usdc = (stamp, quote.inst_id, eth_usdc, float(quote.last))
+            if (
+                prior
+                and prior[1] == quote.inst_id
+                and timedelta(0) < stamp - prior[0] <= timedelta(minutes=3)
+            ):
+                self.eth_btc_returns.append(
+                    (math.log(eth_usdc / prior[2]), math.log(float(quote.last) / prior[3]))
+                )
+            else:
+                self.eth_btc_returns.clear()
+            if len(self.eth_btc_returns) >= 20:
+                eth, btc = zip(*self.eth_btc_returns, strict=True)
+                values["eth_usdc_return_volatility_bps"] = stdev(eth) * 10_000
+                with suppress(StatisticsError):
+                    values["eth_usdc_btc_usd_return_correlation"] = correlation(eth, btc)
         self.context["crypto_breadth"] = Signal(
             expert="crypto_breadth",
             asof_utc=stamp,
             expiry_utc=stamp + timedelta(minutes=3),
-            horizon="snapshot",
+            horizon="1m",
             availability="real_time" if values else "unavailable",
             evidence_count=len(values),
-            values=values | {"source": "OKX_EEA_PUBLIC"},
+            score=score,
+            quality=0.5 if score is not None else 0,
+            values=values
+            | {
+                "source": "OKX_EEA_PUBLIC",
+                "reason": "ETH/BTC relative momentum"
+                if score is not None
+                else "no fresh relative move",
+            },
         )
-        await self.report("okx_breadth", bool(values), f"{len(values)}/2 instruments present")
+        await self.report("okx_breadth", observed > 0, f"{observed}/3 instruments present")
 
     def pre_event_returns(
         self, quote: Quote, event_time: datetime, stamp: datetime
@@ -451,7 +582,23 @@ class Intelligence:
         self.last_quote = quote.timestamp
         return float(self.local_strategy.target(quote.last))
 
-    def news_signals(self, events: list[Event], stamp: datetime) -> list[Signal]:
+    def reference_entry_cap(self, quote: Quote, requested: Decimal) -> Decimal:
+        snapshot = self.snapshot
+        if snapshot.get("status") != "ready":
+            return Decimal(0)
+        shadow = snapshot["shadow"]
+        stamp = datetime.fromisoformat(shadow["asof_utc"])
+        if (
+            shadow["instrument"] != quote.inst_id
+            or not timedelta(0) <= now() - stamp <= timedelta(seconds=90)
+            or Decimal(str(shadow["raw_target"])) * requested <= 0
+        ):
+            return Decimal(0)
+        return Decimal(str(shadow["suggested_target"]))
+
+    def news_signals(
+        self, events: list[Event], stamp: datetime, quote: Quote | None
+    ) -> tuple[list[Signal], list[Event]]:
         valid = [
             event
             for event in events
@@ -472,14 +619,32 @@ class Intelligence:
             and event.extraction.directional_implication in {"bullish", "bearish"}
         ]
         latest = next(iter(news), None)
-        direction = (
-            latest.extraction.directional_implication if latest and latest.extraction else None
-        )
-        quality = (
-            min(latest.extraction.relevance, latest.extraction.extraction_reliability)
-            if latest and latest.extraction
-            else 0
-        )
+        quality = 0.0
+        score = None
+        move = None
+        confirmed: list[Event] = []
+        if (
+            latest
+            and latest.extraction
+            and latest.document.published_at
+            and quote
+            and quote.source == "OKX_EEA_PUBLIC"
+            and 0 <= (stamp - quote.timestamp).total_seconds() <= 10
+        ):
+            release = self.store.reference(quote, latest.document.published_at, stamp)
+            if release:
+                move = float((quote.last / release.last - 1) * 10_000)
+                spread = float(20_000 * (quote.ask - quote.bid) / (quote.ask + quote.bid))
+                threshold = spread + 2 * (
+                    float(self.config.taker_fee) * 10_000 + float(self.config.slippage_bps)
+                )
+                direction = 1 if latest.extraction.directional_implication == "bullish" else -1
+                if direction * move > threshold:
+                    score = math.tanh(move / threshold) if threshold else float(direction)
+                    quality = min(
+                        0.5, latest.extraction.relevance, latest.extraction.extraction_reliability
+                    )
+                    confirmed.append(latest)
         macro = [
             event for event in valid if event.extraction and event.extraction.event_type == "macro"
         ]
@@ -489,10 +654,16 @@ class Intelligence:
                 asof_utc=stamp,
                 expiry_utc=stamp + timedelta(minutes=5),
                 horizon="release",
-                availability="delayed" if macro else "unavailable",
+                availability="delayed" if macro or self.bls_context else "unavailable",
                 evidence_count=len(macro),
                 supporting_event_ids=[e.id for e in macro[:10]],
-                values={"consensus": None, "surprise": None, "source": "official RSS"},
+                values={
+                    "consensus": None,
+                    "surprise": None,
+                    "source": "official RSS",
+                    "reason": "official text without timestamped consensus",
+                    **self.bls_context,
+                },
             ),
             Signal(
                 expert="news",
@@ -500,13 +671,57 @@ class Intelligence:
                 expiry_utc=latest.expires_at if latest else stamp + timedelta(minutes=5),
                 horizon="event",
                 availability="delayed" if news else "unavailable",
-                score={"bullish": 1.0, "bearish": -1.0}.get(direction or "") if latest else None,
+                score=score,
                 quality=quality,
                 evidence_count=len({event.document.event_key for event in news}),
                 supporting_event_ids=[latest.id] if latest else [],
-                values={"source": latest.document.source} if latest else {},
+                values={
+                    "source": latest.document.source if latest else None,
+                    "observed_move_bps": move,
+                    "reason": "verified claim and aligned market move"
+                    if confirmed
+                    else "no corroborated directional move"
+                    if news
+                    else "no eligible verified claim",
+                },
             ),
+        ], confirmed
+
+    def evaluate_outcomes(self, quote: Quote, stamp: datetime) -> dict[str, Any]:
+        horizon = timedelta(minutes=30)
+        for row in self.store.pending_outcomes(quote.inst_id, stamp, horizon):
+            decision = datetime.fromisoformat(row["asof_utc"])
+            end = decision + horizon
+            entry = Quote.model_validate(row["decision_quote"])
+            exit_ = self.store.reference(quote, end, end)
+            if not exit_ or end - exit_.timestamp > timedelta(seconds=60):
+                continue
+            event = row["shadow"]["event"]
+            movement = residual_move_bps(entry, exit_, event["direction"], row["friction_bps"])
+            self.store.save(
+                "score_events",
+                "priced-in:" + event["event_key"],
+                end,
+                {
+                    "timestamp": decision.isoformat(),
+                    "outcome_known_at": end.isoformat(),
+                    "score": event["priced_in_score"],
+                    "priced_in": movement <= 0,
+                    "residual_bps": movement,
+                    "instrument": quote.inst_id,
+                    "horizon_minutes": 30,
+                },
+            )
+        outcomes = [
+            Outcome(
+                datetime.fromisoformat(row["timestamp"]),
+                datetime.fromisoformat(row["outcome_known_at"]),
+                row["score"],
+                row["priced_in"],
+            )
+            for row in self.store.calibration_outcomes(quote.inst_id)
         ]
+        return calibration_report(outcomes)
 
     async def score_once(self) -> None:
         stamp = now()
@@ -517,10 +732,17 @@ class Intelligence:
             asyncio.to_thread(self.store.recent, "structured_events", 60),
         )
         events = [Event.model_validate(item) for item in event_rows]
+        news_signals, confirmed = await asyncio.to_thread(self.news_signals, events, stamp, quote)
         visible_ids = {row["id"] for row in doc_rows}
         visible_ids.update(story.primary.id for story in stories if story.primary is not None)
         shadow = await asyncio.to_thread(
-            assess, raw_target, stamp, quote, events, self.store.reference, self.pre_event_returns
+            assess,
+            raw_target,
+            stamp,
+            quote,
+            confirmed,
+            self.store.reference,
+            self.pre_event_returns,
         )
         pre_profile = float(shadow["suggested_target"])
         try:
@@ -531,12 +753,15 @@ class Intelligence:
             shadow["suggested_target"] = profile["after_target"]
             shadow["reason_before_market_profile"] = shadow["reason"]
             shadow["reason"] = "historical_market_conditions"
-        for news_signal in self.news_signals(events, stamp):
+        for news_signal in news_signals:
             self.context[news_signal.expert] = news_signal
         if self.macro_context and stamp < self.macro_context.expiry_utc:
             self.context["macro"] = self.macro_context
         if quote:
             old = self.previous_flow
+            if old and (old[0] != quote.inst_id or count < old[3]):
+                self.flow_samples.clear()
+                old = None
             old_buy, old_sell, old_count = (
                 old[1:] if old and old[0] == quote.inst_id else (buy, sell, count)
             )
@@ -549,11 +774,41 @@ class Intelligence:
                 stamp,
             )
         micro = self.context.get("microstructure")
-        if micro and stamp.timestamp() - self.advanced_market.get("depth_observed_unix", 0) <= 90:
-            micro.values.update(self.advanced_market)
+        if micro:
+            depth = None
+            if 0 <= stamp.timestamp() - self.advanced_market.get("depth_observed_unix", 0) <= 90:
+                micro.values.update(self.advanced_market)
+                depth = self.advanced_market["depth_top5_imbalance"]
+            volume = micro.values.get("trade_contracts")
+            if isinstance(volume, int | float) and volume > 0 and micro.score is not None:
+                if len(self.flow_samples) >= 20 and (typical := median(self.flow_samples)) > 0:
+                    micro.values["volume_vs_recent_median"] = volume / typical
+                self.flow_samples.append(volume)
+                if quote and profile.get("status") == "ready":
+                    key = (quote.inst_id, stamp.replace(minute=0, second=0, microsecond=0))
+                    if self.flow_profile is None or self.flow_profile[0] != key:
+                        weeks: list[float] = []
+                        with suppress(SQLAlchemyError):
+                            weeks = await asyncio.to_thread(
+                                self.store.historical_trade_volume,
+                                quote.inst_id,
+                                historical_slots(stamp),
+                                stamp,
+                            )
+                        self.flow_profile = (key, weeks)
+                    baseline = self.flow_profile[1]
+                    micro.values["weekly_volume_sample_weeks"] = len(baseline)
+                    if len(baseline) >= 3 and (typical := median(baseline)) > 0:
+                        micro.values["volume_vs_same_weekly_hour"] = volume / typical
+                if depth is not None and depth * micro.score < 0:
+                    micro.quality /= 2
+                    micro.values["reason"] = "trade flow and sampled depth disagree"
+            if micro.score is None:
+                micro.values["reason"] = "no fresh eligible trade flow"
         minute_proposal = {
             "volatility": "unavailable",
             "liquidity": "unavailable",
+            "trend": "unavailable",
         }
         if quote and quote.source == "OKX_EEA_PUBLIC":
             spread_bps = float((quote.ask - quote.bid) / ((quote.ask + quote.bid) / 2) * 10000)
@@ -565,6 +820,13 @@ class Intelligence:
                     / (len(recent) - 1)
                 )
                 minute_proposal["volatility"] = "high" if rate >= 0.005 else "ordinary"
+                slope = sum(recent[-10:]) / 10 / (sum(recent) / len(recent)) - 1
+                limit = max(0.0015, 3 * rate)
+                minute_proposal["trend"] = (
+                    "uptrend" if slope > limit else "downtrend" if slope < -limit else "range"
+                )
+        # A change in execution conditions reduces the evidential quality of
+        # correlated intraday factors without changing the historical weights.
         signals = [
             signal
             if (signal := self.context.get(expert))
@@ -573,11 +835,45 @@ class Intelligence:
                 asof_utc=stamp,
                 expiry_utc=stamp + timedelta(minutes=1),
                 horizon="unknown",
-                availability="unavailable",
+                availability="disabled"
+                if expert == "cross_asset" and not self.config.intel_fred_key
+                else "unavailable",
+                values={"reason": "FRED opt-in disabled"}
+                if expert == "cross_asset" and not self.config.intel_fred_key
+                else {"reason": "no fresh eligible observations"},
             )
             for expert in EXPERTS
         ]
+        if minute_proposal["liquidity"] == "wide_spread":
+            signals = [
+                signal.model_copy(
+                    update={
+                        "quality": signal.quality / 2,
+                        "values": signal.values | {"market_gate": "wide spread"},
+                    }
+                )
+                if signal.expert in {"microstructure", "derivatives", "crypto_breadth"}
+                else signal
+                for signal in signals
+            ]
         directional = directional_scores(signals, stamp)
+        if (
+            quote
+            and quote.source == "OKX_EEA_PUBLIC"
+            and (
+                self.calibration_instrument != quote.inst_id
+                or self.calibration_checked_at is None
+                or stamp - self.calibration_checked_at >= timedelta(minutes=15)
+            )
+        ):
+            self.calibration_instrument = quote.inst_id
+            self.calibration_checked_at = stamp
+            try:
+                self.calibration = await asyncio.to_thread(self.evaluate_outcomes, quote, stamp)
+            except (SQLAlchemyError, ValueError):
+                self.calibration = {"status": "unavailable", "n": 0}
+            with suppress(SQLAlchemyError):
+                self.database_bytes = await asyncio.to_thread(self.store.database_size)
         snapshot = {
             "status": "ready",
             "mode": "shadow",
@@ -589,16 +885,30 @@ class Intelligence:
             "coverage": directional["coverage"],
             "signals": directional,
             "market_profile": profile,
-            "calibration": {"status": "insufficient_observations", "n": 0},
+            "calibration": self.calibration,
+            "runtime_metrics": {
+                "last_valid_extraction_ms": self.last_extraction_ms,
+                "queue_sample_max_8": self.queue_sample,
+                "database_bytes": self.database_bytes,
+            },
             "experts": [s.model_dump(mode="json") for s in signals],
             "inputs": {
                 "ollama": "enabled" if self.config.intel_ollama_enabled else "disabled",
                 "x": "enabled" if self.social_enabled else "disabled",
                 "structured_macro": "enabled" if self.config.intel_macro_path else "disabled",
                 "fred": "enabled" if self.config.intel_fred_key else "disabled",
+                "paper_entry_cap": "enabled"
+                if self.config.intel_paper_filter_enabled
+                else "disabled",
             },
             "reference_samples": len(self.local_strategy.prices),
         }
+        event_context = shadow.get("event")
+        if quote and event_context and event_context["priced_in_score"] is not None:
+            snapshot["decision_quote"] = quote.model_dump(mode="json")
+            snapshot["friction_bps"] = 2 * (
+                float(self.config.taker_fee) * 10_000 + float(self.config.slippage_bps)
+            )
         await asyncio.to_thread(self.store.save, "score_events", uuid.uuid4().hex, stamp, snapshot)
         self.snapshot = snapshot | {
             "recent_news": doc_rows,
@@ -678,6 +988,7 @@ class Intelligence:
             if self.config.feed_mode != "fixture":
                 for feed in RSS_FEEDS:
                     group.create_task(self.collector(client, feed))
+                group.create_task(self.bls_observations(client))
                 group.create_task(self.optional_market(client))
                 group.create_task(self.optional_fred(client))
                 group.create_task(self.optional_social(client))

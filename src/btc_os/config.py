@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     intel_enabled: bool = False
     intel_ollama_enabled: bool = False
     intel_ollama_cpu_only: bool = False
+    intel_paper_filter_enabled: bool = False
     intel_fred_key: SecretStr | None = None
     intel_x_token: SecretStr | None = None
     intel_x_budget_accepted: bool = False

@@ -1,14 +1,17 @@
 import asyncio
 import hashlib
 import json
-from datetime import datetime, timedelta
+import math
+import re
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import httpx
 from pydantic import AwareDatetime, Field, TypeAdapter
 
-from btc_os.intel.models import Document, Record
+from btc_os.intel.models import Document, Record, Signal
 from btc_os.intel.sources import LIMIT, normalize, published_time
 
 
@@ -41,6 +44,82 @@ class MacroRelease(Record):
 MACRO = TypeAdapter(list[MacroRelease])
 
 
+def macro_signal(rows: list[MacroRelease], stamp: datetime) -> Signal:
+    upcoming = [row for row in rows if stamp < row.scheduled_utc <= stamp + timedelta(days=1)]
+    published = [
+        row
+        for row in rows
+        if row.published_at and stamp - timedelta(hours=6) <= row.published_at <= stamp
+    ]
+    latest = max(
+        published,
+        key=lambda row: (row.published_at or row.scheduled_utc, row.revision),
+        default=None,
+    )
+    horizon = timedelta(hours=6)
+    values: dict[str, float | int | str | None] = {
+        "next_release": min((row.scheduled_utc for row in upcoming), default=stamp).isoformat()
+        if upcoming
+        else None,
+        "reason": "no recent published release",
+    }
+    score = None
+    if latest:
+        surprise = latest.surprise(stamp)
+        if surprise is not None and not math.isfinite(surprise):
+            surprise = None
+        # Restrict the tightening interpretation to explicitly identified inflation
+        # and policy-rate series. Employment and growth surprises are contextual.
+        signed = latest.series.casefold().strip() in {
+            "cpi",
+            "pce",
+            "core cpi",
+            "core pce",
+            "fed policy rate",
+            "ecb policy rate",
+            "boj policy rate",
+        }
+        revision = latest.revision > 0
+        score = (
+            -math.tanh(surprise / 2) if surprise is not None and signed and not revision else None
+        )
+        values |= {
+            "source": latest.source,
+            "series": latest.series,
+            "release_id": latest.release_id,
+            "revision": latest.revision,
+            "scheduled_utc": latest.scheduled_utc.isoformat(),
+            "published_at": latest.published_at.isoformat() if latest.published_at else None,
+            "observed_at": stamp.isoformat(),
+            "actual": latest.actual,
+            "previous": latest.previous,
+            "consensus": latest.consensus
+            if latest.consensus_asof and latest.consensus_asof <= stamp
+            else None,
+            "surprise": surprise,
+            "reason": "revised release"
+            if revision
+            else "pre-release consensus or scale missing"
+            if surprise is None
+            else "inflation or rate surprise"
+            if signed
+            else "direction ambiguous for release type",
+        }
+    observed = latest.published_at if latest and latest.published_at else stamp
+    return Signal(
+        expert="macro",
+        asof_utc=stamp,
+        expiry_utc=observed + horizon,
+        horizon="6h",
+        availability="delayed" if latest else "unavailable",
+        score=score,
+        quality=0.5 if score is not None else 0,
+        evidence_count=int(latest is not None),
+        values=values,
+        supporting_event_ids=[latest.release_id] if latest else [],
+    )
+
+
 def read_macro(path: Path) -> list[MacroRelease]:
     with path.open("rb") as source:
         data = source.read(LIMIT + 1)
@@ -50,6 +129,25 @@ def read_macro(path: Path) -> list[MacroRelease]:
     if len(rows) > 200:
         raise ValueError("Too many macro entries in snapshot")
     return rows
+
+
+def bls_schedule(content: bytes, asof: datetime) -> list[tuple[datetime, str]]:
+    data = re.sub(r"\r?\n[ \t]", "", content.decode("utf-8-sig"))
+    if "BEGIN:VCALENDAR" not in data:
+        raise ValueError("Invalid BLS calendar")
+    upcoming = []
+    for event in re.findall(r"BEGIN:VEVENT\r?\n(.*?)\r?\nEND:VEVENT", data, re.S):
+        release = re.search(r"^DTSTART;TZID=US-Eastern:(\d{8}T\d{6})\r?$", event, re.M)
+        name = re.search(r"^SUMMARY:(.+?)\r?$", event, re.M)
+        if release and name:
+            stamp = (
+                datetime.strptime(release.group(1), "%Y%m%dT%H%M%S")
+                .replace(tzinfo=ZoneInfo("America/New_York"))
+                .astimezone(UTC)
+            )
+            if asof <= stamp <= asof + timedelta(days=7):
+                upcoming.append((stamp, normalize(name.group(1))[:160]))
+    return sorted(set(upcoming))
 
 
 async def x_documents(

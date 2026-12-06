@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import Column, DateTime, Index, MetaData, String, Table, create_engine, select, text
@@ -8,6 +8,7 @@ from sqlalchemy.dialects.postgresql import JSONB, insert
 from btc_os.domain import Quote
 from btc_os.intel.models import Document, Event, NewsStory, SourceHealth, news_event_key
 from btc_os.intel.profile import Minute
+from btc_os.intel.sources import coverage_match
 from btc_os.storage import events as market_events
 
 metadata = MetaData(schema="intel")
@@ -93,9 +94,11 @@ class IntelStore:
                         timestamp=document.first_seen_at,
                         payload=document.model_dump(
                             mode="json",
-                            exclude={"primary_reference"}
-                            if document.primary_reference is None
-                            else None,
+                            exclude={
+                                name
+                                for name in ("primary_reference", "ambiguous_reference")
+                                if not getattr(document, name)
+                            },
                         ),
                     )
                     .on_conflict_do_nothing()
@@ -144,6 +147,20 @@ class IntelStore:
                 if doc.primary_reference is not None
             )
             primary_by_key: dict[str, Document] = {}
+            recent_primary = []
+            if any(not doc.verified_source and not doc.primary_reference for doc in documents):
+                recent_primary = [
+                    Document.model_validate(row)
+                    for row in conn.scalars(
+                        select(table.c.payload)
+                        .where(
+                            table.c.timestamp.between(asof - timedelta(days=1), asof),
+                            table.c.payload["verified_source"].astext == "true",
+                        )
+                        .order_by(table.c.timestamp.desc(), table.c.id)
+                        .limit(60)
+                    )
+                ]
             if keys:
                 for row in conn.scalars(
                     select(table.c.payload)
@@ -162,6 +179,7 @@ class IntelStore:
         for doc in documents:
             key = doc.event_key
             primary = primary_by_key.get(key) if doc.verified_source else None
+            association = "primary" if doc.verified_source else "unlinked coverage"
             if doc.primary_reference:
                 reference = primary_by_key.get(news_event_key(doc.primary_reference))
                 if reference and (
@@ -170,12 +188,19 @@ class IntelStore:
                     or reference.published_at <= doc.published_at
                 ):
                     key, primary = reference.event_key, reference
+                    association = "explicit primary link"
+            elif not doc.verified_source:
+                match = coverage_match(doc, recent_primary)
+                if match is not None:
+                    key, primary = match.event_key, primary_by_key.get(match.event_key, match)
+                    association = "matching coverage"
             if key not in stories:
                 stories[key] = NewsStory(
                     key=key, primary=primary, documents=[], coverage_sources=[]
                 )
             story = stories[key]
             story.documents.append(doc)
+            story.associations[doc.id] = association
             if primary and not doc.verified_source and doc.source not in story.coverage_sources:
                 story.coverage_sources.append(doc.source)
         return rows, list(stories.values())
@@ -185,7 +210,9 @@ class IntelStore:
             "structured_events",
             event.id,
             event.processed_at,
-            event.model_dump(mode="json", exclude={"document": {"primary_reference"}}),
+            event.model_dump(
+                mode="json", exclude={"document": {"primary_reference", "ambiguous_reference"}}
+            ),
         )
 
     def health(self, health: SourceHealth) -> None:
@@ -314,6 +341,102 @@ class IntelStore:
         )
         with self.engine.connect() as conn:
             return list(reversed(list(conn.scalars(stmt))))
+
+    def pending_outcomes(
+        self, instrument: str, asof: datetime, horizon: timedelta
+    ) -> list[dict[str, Any]]:
+        scores = tables["score_events"]
+        outcomes = scores.alias("outcome")
+        event = scores.c.payload["shadow"]["event"]
+        key = event["event_key"].astext
+        stmt = (
+            select(scores.c.payload)
+            .select_from(scores.outerjoin(outcomes, outcomes.c.id == "priced-in:" + key))
+            .where(
+                scores.c.timestamp.between(asof - timedelta(days=7), asof - horizon),
+                scores.c.payload["shadow"]["instrument"].astext == instrument,
+                scores.c.payload["decision_quote"].astext.is_not(None),
+                event["priced_in_score"].astext.is_not(None),
+                key.is_not(None),
+                outcomes.c.id.is_(None),
+            )
+            .distinct(key)
+            .order_by(key, scores.c.timestamp, scores.c.id)
+            .limit(30)
+        )
+        with self.engine.connect() as conn:
+            return list(conn.scalars(stmt))
+
+    def calibration_outcomes(self, instrument: str) -> list[dict[str, Any]]:
+        table = tables["score_events"]
+        stmt = (
+            select(table.c.payload)
+            .where(
+                table.c.id.like("priced-in:%"),
+                table.c.payload["instrument"].astext == instrument,
+            )
+            .order_by(table.c.timestamp.desc(), table.c.id)
+            .limit(1000)
+        )
+        with self.engine.connect() as conn:
+            return list(conn.scalars(stmt))
+
+    def database_size(self) -> int | None:
+        with self.engine.connect() as conn:
+            size = conn.scalar(text("SELECT pg_database_size(current_database())"))
+            return int(size) if size is not None else None
+
+    def episode_context(self, instrument: str, entries: Sequence[datetime]) -> dict[str, Any]:
+        if not entries:
+            return {}
+        statement = text("""
+            SELECT entry_at, score.payload
+            FROM unnest(CAST(:entries AS timestamptz[])) AS entry(entry_at)
+            CROSS JOIN LATERAL (
+                SELECT payload FROM intel.score_events
+                WHERE timestamp BETWEEN entry_at - interval '90 seconds' AND entry_at
+                    AND payload -> 'shadow' ->> 'instrument' = :instrument
+                ORDER BY timestamp DESC, id LIMIT 1
+            ) AS score
+        """)
+        with self.engine.connect() as conn:
+            return {
+                when.astimezone(UTC).isoformat(): payload
+                for when, payload in conn.execute(
+                    statement, {"entries": list(entries)[-60:], "instrument": instrument}
+                )
+            }
+
+    def historical_trade_volume(
+        self, instrument: str, starts: Sequence[datetime], asof: datetime
+    ) -> list[float]:
+        if not starts:
+            return []
+        stmt = text("""
+            SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY trades)
+            FROM unnest(CAST(:starts AS timestamptz[])) AS period(start_at)
+            CROSS JOIN LATERAL (
+                SELECT DISTINCT ON (date_trunc('minute', s.timestamp))
+                    (expert -> 'values' ->> 'trade_contracts')::double precision AS trades
+                FROM intel.score_events s
+                CROSS JOIN LATERAL jsonb_array_elements(s.payload -> 'experts') AS item(expert)
+                WHERE s.timestamp >= start_at AND s.timestamp < start_at + interval '1 hour'
+                    AND s.timestamp <= :asof AND s.payload -> 'shadow' ->> 'instrument' = :instrument
+                    AND expert ->> 'expert' = 'microstructure'
+                    AND expert ->> 'availability' = 'real_time'
+                    AND (expert -> 'values' ->> 'trade_contracts') IS NOT NULL
+                ORDER BY date_trunc('minute', s.timestamp), s.timestamp, s.id
+            ) AS sample
+            GROUP BY start_at HAVING count(*) >= 20
+        """)
+        with self.engine.connect() as conn:
+            return [
+                float(value)
+                for value in conn.scalars(
+                    stmt, {"starts": list(starts), "asof": asof, "instrument": instrument}
+                )
+                if value is not None
+            ]
 
     def close(self) -> None:
         self.engine.dispose()

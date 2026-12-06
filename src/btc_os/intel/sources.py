@@ -25,6 +25,8 @@ class Feed(NamedTuple):
     url: str
     hosts: tuple[str, ...]
     verified_source: bool = True
+    max_bytes: int = LIMIT
+    timeout_seconds: int = 12
 
 
 RSS_FEEDS = (
@@ -37,7 +39,17 @@ RSS_FEEDS = (
     Feed("ecb", "https://www.ecb.europa.eu/rss/press.html", ("www.ecb.europa.eu",)),
     Feed("bea", "https://www.bea.gov/news/rss", ("www.bea.gov",)),
     Feed("coinbase_status", "https://status.coinbase.com/history.rss", ("status.coinbase.com",)),
-    Feed("openai", "https://openai.com/news/rss.xml", ("openai.com",)),
+    Feed(
+        "openai",
+        "https://openai.com/news/rss.xml",
+        ("openai.com",),
+        max_bytes=2 * LIMIT,
+        timeout_seconds=20,
+    ),
+    Feed("bitcoin_core", "https://bitcoincore.org/en/rss.xml", ("bitcoincore.org",)),
+    Feed("boj", "https://www.boj.or.jp/en/rss/whatsnew.xml", ("www.boj.or.jp",)),
+    Feed("ethereum_foundation", "https://blog.ethereum.org/en/feed.xml", ("blog.ethereum.org",)),
+    Feed("sec", "https://www.sec.gov/news/pressreleases.rss", ("www.sec.gov",)),
     Feed(
         "coindesk",
         "https://www.coindesk.com/arc/outboundfeeds/rss/",
@@ -98,13 +110,18 @@ def published_time(value: str, stamp: datetime) -> datetime | None:
 
 
 def parse_feed(content: bytes, feed: Feed, stamp: datetime) -> list[Document]:
-    if len(content) > LIMIT or re.search(rb"<!\s*(DOCTYPE|ENTITY)", content, re.I):
+    if len(content) > feed.max_bytes or re.search(rb"<!\s*(DOCTYPE|ENTITY)", content, re.I):
         raise ValueError("Unsupported RSS document")
     tree = ET.fromstring(content)
+    if tree.tag not in {
+        "rss",
+        "{http://www.w3.org/2005/Atom}feed",
+        "{http://www.w3.org/1999/02/22-rdf-syntax-ns#}RDF",
+    }:
+        raise ValueError("Unexpected feed document root")
     candidates: list[Document] = []
-    for item in (
-        list(tree.iter("item"))[:25] + list(tree.iter("{http://www.w3.org/2005/Atom}entry"))[:25]
-    ):
+    item_tags = {"item", "{http://purl.org/rss/1.0/}item", "{http://www.w3.org/2005/Atom}entry"}
+    for item in [node for node in tree.iter() if node.tag in item_tags][:25]:
         fields = {}
         for element in item:
             name = element.tag.rsplit("}", 1)[-1]
@@ -117,11 +134,14 @@ def parse_feed(content: bytes, feed: Feed, stamp: datetime) -> list[Document]:
             continue
         summary = fields.get("description") or fields.get("summary") or ""
         excerpt = normalize(summary)[:1000]
-        published = published_time(fields.get("pubDate") or fields.get("published") or "", stamp)
+        published = published_time(
+            fields.get("pubDate") or fields.get("published") or fields.get("date") or "", stamp
+        )
         if published and stamp - published > timedelta(hours=24):
             continue
         identity = f"{title.casefold()}\n{excerpt.casefold()}"
         primary_reference = None
+        ambiguous_reference = False
         if not feed.verified_source:
             # Keep each outlet's coverage without consuming a matching primary document's ID.
             identity = f"{feed.name}\n{identity}"
@@ -131,6 +151,10 @@ def parse_feed(content: bytes, feed: Feed, stamp: datetime) -> list[Document]:
             except AssertionError:
                 # Malformed markup carries no trustworthy outbound reference.
                 links.urls.clear()
+                ambiguous_reference = True
+            ambiguous_reference |= len(links.urls) > 1
+            if ambiguous_reference:
+                identity = f"{identity}\nambiguous-primary-reference"
             if len(links.urls) == 1:
                 primary_reference = next(iter(links.urls))
                 # Adding a source link to an unchanged excerpt is a new observation.
@@ -148,22 +172,94 @@ def parse_feed(content: bytes, feed: Feed, stamp: datetime) -> list[Document]:
                 first_seen_at=stamp,
                 verified_source=feed.verified_source,
                 primary_reference=primary_reference,
+                ambiguous_reference=ambiguous_reference,
             )
         )
     return candidates
 
 
+def coverage_match(report: Document, originals: list[Document]) -> Document | None:
+    if (
+        report.ambiguous_reference
+        or report.source not in {"coindesk", "decrypt"}
+        or not report.published_at
+    ):
+        return None
+
+    def tokens(value: str) -> set[str]:
+        common = {
+            "about",
+            "after",
+            "bitcoin",
+            "crypto",
+            "from",
+            "have",
+            "that",
+            "their",
+            "this",
+            "with",
+        }
+        return set(re.findall(r"\b[a-z][a-z0-9]{3,}\b", value.casefold())) - common
+
+    def changed(value: str) -> set[str]:
+        return set(
+            re.findall(
+                r"\b(?:denies|denied|false|unconfirmed|rumou?r|revised|revision|correction|resumed|restored|cancelled|canceled|lifted)\b",
+                value.casefold(),
+            )
+        )
+
+    head = tokens(report.title)
+    body = tokens(report.excerpt)
+    text = report.title + " " + report.excerpt
+    numbers = set(re.findall(r"\b\d+(?:[.,]\d+)?%?", text))
+    matches: dict[str, Document] = {}
+    for original in originals:
+        if (
+            not original.verified_source
+            or not original.published_at
+            or not timedelta(0)
+            <= report.published_at - original.published_at
+            <= timedelta(hours=12)
+        ):
+            continue
+        other_head, other_body = tokens(original.title), tokens(original.excerpt)
+        common = head & other_head
+        shared = body & other_body
+        other_text = original.title + " " + original.excerpt
+        if (
+            len(common) >= 4
+            and len(common) / len(head | other_head) >= 0.65
+            and len(shared) >= 6
+            and len(shared) / len(body | other_body) >= 0.55
+            and numbers == set(re.findall(r"\b\d+(?:[.,]\d+)?%?", other_text))
+            and changed(text) == changed(other_text)
+        ):
+            matches[original.event_key] = original
+    return next(iter(matches.values())) if len(matches) == 1 else None
+
+
 async def retrieve(
-    client: httpx.AsyncClient, url: str, headers: dict[str, str] | None = None
+    client: httpx.AsyncClient,
+    url: str,
+    headers: dict[str, str] | None = None,
+    *,
+    max_bytes: int = LIMIT,
+    timeout_seconds: int = 12,
 ) -> tuple[bytes | None, str | None]:
-    async with asyncio.timeout(12), client.stream("GET", url, headers=headers) as response:
+    async with (
+        asyncio.timeout(timeout_seconds),
+        client.stream(
+            "GET", url, headers=headers, timeout=httpx.Timeout(timeout_seconds, connect=5)
+        ) as response,
+    ):
         if response.status_code == 304:
             return None, response.headers.get("ETag")
         response.raise_for_status()
         data = bytearray()
         async for part in response.aiter_bytes():
             data.extend(part)
-            if len(data) > LIMIT:
+            if len(data) > max_bytes:
                 raise ValueError("RSS response exceeds limit")
         return bytes(data), response.headers.get("ETag")
 

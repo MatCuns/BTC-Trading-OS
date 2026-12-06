@@ -1,6 +1,6 @@
 # Procedura server — PAPER su Windows
 
-Per riprendere il collaudo R2 sullo Xeon parti da [START_HERE](START_HERE.md). Le istruzioni di prima installazione qui sotto si riferiscono alla release stabile R1.
+Per passare da R2-Replay al candidato cumulativo usa [START_HERE](START_HERE.md#unico-collaudo-da-r2-replay). Le istruzioni di prima installazione qui sotto si riferiscono alla release stabile R1.
 
 ## Prima installazione: ingresso unico
 
@@ -104,6 +104,8 @@ Gli input facoltativi sono `BTC_INTEL_FRED_KEY` per dati FRED giornalieri e `BTC
 X resta disabilitato finché non sono impostati token locale, `BTC_INTEL_X_BUDGET_ACCEPTED=true`, `BTC_INTEL_X_ACCOUNTS` con ID numerici in un array JSON e `BTC_INTEL_X_MONTHLY_REQUESTS` maggiore di zero. Impostare anche il limite di spesa nel pannello del provider. Il limite locale conta chiamate, non costi: include tentativi falliti e persiste tra riavvii. Post X e quote restano non confermati e non influenzano lo shadow. Nessuna chiave va copiata su GitHub.
 
 La calibrazione offline si esegue con `.venv\Scripts\python.exe scripts\intelligence_calibration.py outcomes.jsonl`. Il JSONL richiede `timestamp`, `outcome_known_at`, `score` e `priced_in` booleano. Gli esiti si costruiscono da un orizzonte esplicito e dal movimento residuo al netto dei costi. Il report cronologico è di ricerca e non abilita automaticamente probabilità nel motore.
+
+In esecuzione R2 registra anche esiti a 30 minuti a partire da osservazioni già salvate. Consultare [DECISIONS](DECISIONS.md#decisioni-r2) per la metodologia. L'opzione `BTC_INTEL_PAPER_FILTER_ENABLED=true` consente di limitare gli ingressi automatici della Reference Strategy in PAPER. Configurarla solo per una prova esplicita con procedura di [acceptance](ACCEPTANCE.md#collaudo-finale-sullo-xeon).
 
 Il candidato con timeline raggruppata usa la revisione SQL 0002. Conserva un dump prima del collaudo in blocco. Per tornare a un candidato precedente dopo aver acquisito riprese con riferimenti, usa il dump pre-aggiornamento ripristinato in un database isolato: il vecchio parser dei documenti potrebbe rifiutare i nuovi metadati.
 

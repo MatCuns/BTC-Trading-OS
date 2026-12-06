@@ -22,7 +22,7 @@
 
 The target: a Windows server that collects data around the clock, trades in a realistic internal paper environment, explains each decision and remains observable through a React dashboard. Local AI structures news and events; deterministic code owns orders, accounting and risk.
 
-> **Current stage — R2 Intelligence in PAPER validation.** R1 `v0.1.0-paper` was installed and exercised on the Windows server with live OKX quotes, simulated orders, a restart and an isolated PostgreSQL restore. The R2 candidate also ran on that server with live quotes and initial RSS events. Qwen3 1.7B Q4_K_M was selected for local extraction. PAPER integration, news replay and calibration remain open. [Current status and next steps →](docs/STATUS.md)
+> **Current stage — R2 Intelligence in PAPER validation.** R1 `v0.1.0-paper` and the earlier R2-Replay candidate were exercised on the Windows server. R2 adds six conditional factor scores, linked coverage, point-in-time evaluation and a cost-adjusted research view. Qwen3 1.7B Q4_K_M is the local extractor. Hardware acceptance and statistical validation have separate gates. [Status and evidence](docs/STATUS.md)
 
 ## The terminal we are building
 
@@ -59,7 +59,7 @@ flowchart TD
     P --> U["FastAPI and React terminal"]
 ```
 
-R2 writes its suggested target and reasoning to the audit trail for comparison. The PAPER broker takes its instructions from the existing deterministic engine and independent risk controls.
+R2 writes its suggested target and reasoning to the audit trail. The deterministic PAPER engine and independent risk controls remain in charge. The experimental R2 cap on automatic PAPER entries requires explicit opt-in.
 
 ## From first simulation to evaluated live capability
 
