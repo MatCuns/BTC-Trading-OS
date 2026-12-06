@@ -23,9 +23,10 @@ class Feed(NamedTuple):
     name: str
     url: str
     hosts: tuple[str, ...]
+    verified_source: bool = True
 
 
-OFFICIAL_FEEDS = (
+RSS_FEEDS = (
     Feed(
         "federal_reserve",
         "https://www.federalreserve.gov/feeds/press_monetary.xml",
@@ -35,6 +36,14 @@ OFFICIAL_FEEDS = (
     Feed("ecb", "https://www.ecb.europa.eu/rss/press.html", ("www.ecb.europa.eu",)),
     Feed("bea", "https://www.bea.gov/news/rss", ("www.bea.gov",)),
     Feed("coinbase_status", "https://status.coinbase.com/history.rss", ("status.coinbase.com",)),
+    Feed("openai", "https://openai.com/news/rss.xml", ("openai.com",)),
+    Feed(
+        "coindesk",
+        "https://www.coindesk.com/arc/outboundfeeds/rss/",
+        ("www.coindesk.com",),
+        verified_source=False,
+    ),
+    Feed("decrypt", "https://decrypt.co/feed", ("decrypt.co",), verified_source=False),
 )
 TRACKING = {"fbclid", "gclid", "ref", "source"}
 
@@ -95,9 +104,11 @@ def parse_feed(content: bytes, feed: Feed, stamp: datetime) -> list[Document]:
         published = published_time(fields.get("pubDate") or fields.get("published") or "", stamp)
         if published and stamp - published > timedelta(hours=24):
             continue
-        fingerprint = hashlib.sha256(
-            f"{title.casefold()}\n{excerpt.casefold()}".encode()
-        ).hexdigest()
+        identity = f"{title.casefold()}\n{excerpt.casefold()}"
+        if not feed.verified_source:
+            # Keep each outlet's coverage without consuming a matching primary document's ID.
+            identity = f"{feed.name}\n{identity}"
+        fingerprint = hashlib.sha256(identity.encode()).hexdigest()
         candidates.append(
             Document(
                 id=fingerprint,
@@ -108,7 +119,7 @@ def parse_feed(content: bytes, feed: Feed, stamp: datetime) -> list[Document]:
                 excerpt=excerpt,
                 published_at=published,
                 first_seen_at=stamp,
-                verified_source=True,
+                verified_source=feed.verified_source,
             )
         )
     return candidates

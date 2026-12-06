@@ -1,6 +1,6 @@
 # Stato del progetto
 
-Aggiornato il 6 dicembre 2026. La fase attuale è **R2 Intelligence in collaudo PAPER**, con modello locale scelto e verifica integrata sullo Xeon ancora da eseguire. R1 `v0.1.0-paper` è la release stabile e il core è stato provato sullo Xeon. Il candidato R2 è su `main` e ha già girato sullo stesso server.
+Aggiornato il 6 dicembre 2026. La fase attuale è **R2 Intelligence in collaudo PAPER**. Il primo collaudo Ollama sullo Xeon è completato. R1 `v0.1.0-paper` è la release stabile e il candidato R2 ha già girato sullo stesso server.
 
 | Fase | Stato | Evidenza |
 | --- | --- | --- |
@@ -39,7 +39,7 @@ Aggiornato il 6 dicembre 2026. La fase attuale è **R2 Intelligence in collaudo 
 - Implementata la [valutazione di timing e movimento già prezzato](prompts/02_R2_INTELLIGENCE.md#timing-delle-news-e-movimento-già-prezzato) in osservazione. L'audit registra ritardo di acquisizione, movimento del prezzo, score euristico e target prima e dopo il filtro, quando i dati necessari sono disponibili. Il target è solo shadow. La probabilità in dashboard resta `Uncalibrated`.
 - Contesto iniziale per macro, cross-asset, microstruttura, derivati, news e crypto breadth. FRED, X e feed macro strutturato restano opt-in. Esempi e fonti sono documentati in [OPERATIONS](OPERATIONS.md) e [OKX_COMPATIBILITY](OKX_COMPATIBILITY.md).
 - Overview mostra pressione LONG/SHORT, contributi per fattore, freschezza delle fonti e storico degli score allineato al grafico della sessione. Markets confronta spread, volatilità e quantità al miglior bid e ask con lo stesso giorno e ora locale delle settimane passate. Il profilo richiede almeno tre settimane comparabili e registra il target shadow prima e dopo il filtro.
-- La [copertura news](NEWS_SOURCES.md) riporta i feed configurati, le prove dei feed candidati e la whitelist X proposta. Il parser ha acquisito il comunicato OpenAI–Anthropic di prova; l'associazione automatica di articoli riscritti su domini diversi resta da validare e implementare.
+- Aggiunti OpenAI, CoinDesk e Decrypt. CoinDesk e Decrypt compaiono come copertura in osservazione, separata dai segnali. Il parser ha acquisito il comunicato OpenAI–Anthropic in prova. Il collaudo dei nuovi feed sullo Xeon e l'associazione automatica di articoli riscritti su domini diversi restano aperti. [Copertura news](NEWS_SOURCES.md).
 - `STOP_PAPER.bat` consente di fermare dal candidato Windows il processo PAPER della stessa installazione. Usa il controllo di appartenenza del processo già presente in `scripts/stop.ps1`.
 
 ### Modello locale scelto
@@ -49,10 +49,11 @@ Qwen3 1.7B **Q4_K_M** sulla GTX 1050 Ti da 4 GB. Il candidato riusa la configura
 - **Baseline V3, 220 richieste per modello.** Qwen ha ottenuto 64,82 contro 56,48 di Granite 4.2, 6 falsi allarmi su 30 contro 25 e P95 di 3,11 s contro 6,27 s. V3 si è fermato dopo la fase contesti. I risultati si riferiscono alla baseline.
 - **Prova thinking a 2.048 di contesto.** Entrambi i modelli erano interamente in GPU. Con thinking attivo e 256 token di output entrambi hanno prodotto 0/24 risposte valide per troncamento. Con 512 token, Qwen 3/5 e Granite 0/5. Sugli stessi 24 casi con thinking disattivato, Qwen ha prodotto 22/24 risposte valide.
 - **Uso in R2.** Entrambi i modelli hanno ottenuto 0/50 sui casi con direzione preferita in baseline. L'uso previsto è estrarre e citare i fatti e filtrarli per rilevanza per BTC. Il prompt richiede un legame diretto o indiretto plausibile fondato sul testo e distingue rilevanza, centralità e affidabilità dell'estrazione. Il target resta in shadow e l'esecuzione PAPER resta deterministica.
-- **Prova mirata del prompt aggiornato.** Qwen3 Q4_K_M su Ollama 0.9.6, Linux/CPU, ha restituito JSON valido e citazioni letterali in tre casi sintetici. Meteo locale e menzione incidentale di Bitcoin hanno dato `unrelated` con rilevanza 0. La decisione sui tassi con un effetto sulla liquidità ha dato `cross_asset` con rilevanza 0,6 e direzione `uncertain`. Il collaudo con il processo PAPER e la GPU dello Xeon resta aperto.
+- **Prova mirata del prompt aggiornato.** Qwen3 Q4_K_M su Ollama 0.9.6, Linux/CPU, ha restituito JSON valido e citazioni letterali in tre casi sintetici. Meteo locale e menzione incidentale di Bitcoin hanno dato `unrelated` con rilevanza 0. La decisione sui tassi con un effetto sulla liquidità ha dato `cross_asset` con rilevanza 0,6 e direzione `uncertain`.
+- **Primo collaudo sullo Xeon.** La timeline del candidato PAPER ha mostrato quattro estrazioni `uncertain` valide e un documento in quarantena. Una richiesta Ollama separata con gli stessi parametri ha mostrato `100% GPU`, contesto 2048 e dimensione riportata 1,5 GB. Restano da misurare latenza e risorse della coda PAPER nel tempo.
 
 ## Prossimi passi della fase R2
 
-1. **Collaudo integrato sullo Xeon:** provare Qwen con il prompt aggiornato e la coda news in PAPER shadow. Verificare JSON, citazioni, falsi allarmi, latenza e risorse con Storj attivo.
-2. **Fonti e replay news:** collaudare i feed candidati già in roadmap, il collegamento tra copie dello stesso evento e il replay con prezzo e timestamp disponibili all'epoca. Usare il caso OpenAI–Anthropic come prova di copertura e uno shock sintetico separato per il caso di ingresso tardivo.
+1. **Fonti sullo Xeon:** osservare continuità, latenza e risorse con i tre nuovi RSS, Qwen e Storj attivi.
+2. **Aggregazione e replay news:** collegare copie dello stesso evento e distinguere conferme indipendenti e diffusione. Usare il caso OpenAI–Anthropic come prova di copertura e uno shock sintetico separato per il caso di ingresso tardivo.
 3. **Prima del tag R2:** completare replay e forward test, copertura e scoring dei fattori, attribuzione dei contributi e validazione cronologica fuori campione prima di esporre una probabilità calibrata. I criteri sono nel [prompt R2](prompts/02_R2_INTELLIGENCE.md).

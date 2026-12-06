@@ -28,8 +28,8 @@ from btc_os.intel.optional import read_macro, x_documents
 from btc_os.intel.profile import MarketProfile
 from btc_os.intel.sources import (
     MODEL,
-    OFFICIAL_FEEDS,
     OLLAMA_URL,
+    RSS_FEEDS,
     Feed,
     HealthTracker,
     extract,
@@ -82,6 +82,7 @@ class Intelligence:
     async def collector(self, client: httpx.AsyncClient, feed: Feed) -> None:
         state = SourceState()
         while True:
+            error = None
             try:
                 content, tag = await retrieve(
                     client, feed.url, {"If-None-Match": state.etag} if state.etag else None
@@ -91,11 +92,22 @@ class Intelligence:
                     await asyncio.to_thread(self.store.add_documents, items)
                     self.wake.set()
                     state.etag = tag
+            except httpx.HTTPStatusError as exc:
+                error = f"http_{exc.response.status_code}"
+            except (httpx.TimeoutException, TimeoutError):
+                error = "feed_timeout"
+            except httpx.HTTPError:
+                error = "feed_fetch_failed"
+            except (ValueError, ParseError):
+                error = "feed_format_invalid"
+            except SQLAlchemyError:
+                error = "feed_storage_failed"
+            else:
                 state.failures = 0
                 await self.report(feed.name, True, "not_modified" if content is None else "rss")
-            except (httpx.HTTPError, TimeoutError, ValueError, ParseError, SQLAlchemyError):
+            if error is not None:
                 state.failures += 1
-                await self.report(feed.name, False, "fetch_parse_or_store_failed")
+                await self.report(feed.name, False, error)
             await asyncio.sleep(
                 self.config.intel_news_poll_seconds * min(8, 2 ** min(state.failures, 3))
             )
@@ -657,7 +669,7 @@ class Intelligence:
             asyncio.TaskGroup() as group,
         ):
             if self.config.feed_mode != "fixture":
-                for feed in OFFICIAL_FEEDS:
+                for feed in RSS_FEEDS:
                     group.create_task(self.collector(client, feed))
                 group.create_task(self.optional_market(client))
                 group.create_task(self.optional_fred(client))

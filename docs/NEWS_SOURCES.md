@@ -4,21 +4,21 @@ Registro della copertura prevista per R2 Intelligence e per il sistema finale. L
 
 ## Cosa legge il candidato R2
 
-Per impostazione predefinita, con Intelligence attiva e feed OKX, sono configurati **Federal Reserve, BLS, BEA, BCE e Coinbase Status**. Coinbase Status copre lo stato operativo del servizio. Il sistema raccoglie titolo, estratto, URL e timestamp disponibili. Qwen in Ollama classifica i documenti quando l'utente abilita l'estrazione locale.
+Con Intelligence attiva e feed OKX sono configurati **Federal Reserve, BLS, BEA, BCE, Coinbase Status, OpenAI News, CoinDesk e Decrypt**. Coinbase Status copre lo stato operativo del servizio e OpenAI News è il canale primario di OpenAI. Le voci CoinDesk e Decrypt conservano la provenienza di ciascuna testata e compaiono come `Unconfirmed coverage` nella timeline. Qwen classifica anche queste voci quando l'estrazione locale è attiva. Le voci stampa restano escluse dai fattori news e macro e dal filtro di timing finché manca una conferma.
 
 La tabella seguente è la **lista di copertura finale**. I nuovi connettori devono passare il collaudo PAPER in osservazione, inclusi accesso, condizioni d'uso, qualità dei timestamp, duplicati e rilevanza per BTC. Gli endpoint confermati come RSS pubblici sono indicati distintamente dalle pagine di riferimento da integrare.
 
 ## Prove preliminari dei feed candidati
 
-Il 5 dicembre 2026 il parser R2 ha letto voci recenti con timestamp dai feed **CoinDesk**, **Decrypt** e **OpenAI**, incluso il comunicato congiunto OpenAI–Anthropic. Ha letto il feed avvisi di **Bitcoin Core** in replay alla data delle voci, dato che al momento della prova erano oltre la finestra di 24 ore. Sono verifiche puntuali del formato e dei timestamp. L'attivazione nel candidato e le misure di continuità e latenza restano da fare.
+Il 5 dicembre 2026 il parser R2 ha letto voci recenti con timestamp dai feed **CoinDesk**, **Decrypt** e **OpenAI**, incluso il comunicato congiunto OpenAI–Anthropic. Ha letto il feed avvisi di **Bitcoin Core** in replay alla data delle voci, dato che al momento della prova erano oltre la finestra di 24 ore. I primi tre feed sono configurati nel candidato. Il collaudo di continuità e latenza sullo Xeon resta aperto.
 
-Nel replay sintetico, due copie con titolo ed estratto identici hanno lo stesso identificativo e una revisione dello stesso URL canonico mantiene la stessa chiave evento. Un articolo riscritto su un altro dominio ha prodotto una chiave distinta. Il collaudo di copertura deve includere questo caso e verificare che una ripresa tardiva non riazzeri l'età dell'evento.
+Nel replay sintetico, un articolo riscritto su un altro dominio ha prodotto una chiave distinta. Il collaudo deve verificare il collegamento allo stesso evento e la conservazione del primo orario verificabile. L'identità dei documenti stampa è separata per testata, così una copia non può occupare l'identificativo della fonte primaria.
 
-## Fonti da integrare
+## Copertura prevista
 
 | Area | Fonti di riferimento | Copertura e accesso |
 | --- | --- | --- |
-| Testate crypto | [CoinDesk RSS](https://www.coindesk.com/arc/outboundfeeds/rss/), [Decrypt RSS](https://decrypt.co/feed), [The Block](https://www.theblock.co/News) | Bitcoin, ETF, exchange, custodia, stablecoin, regolamentazione e incidenti. Prima CoinDesk e Decrypt. Per The Block verificare condizioni d'uso e copertura del feed pubblico prima di ammetterlo. Conservare metadati ed estratti autorizzati del feed. |
+| Testate crypto | [CoinDesk RSS](https://www.coindesk.com/arc/outboundfeeds/rss/), [Decrypt RSS](https://decrypt.co/feed), [The Block](https://www.theblock.co/News) | Bitcoin, ETF, exchange, custodia, stablecoin, regolamentazione e incidenti. CoinDesk e Decrypt sono configurati per l'osservazione. Per The Block verificare condizioni d'uso e copertura del feed pubblico prima di ammetterlo. Conservare metadati ed estratti autorizzati del feed. |
 | Bitcoin e sicurezza | [Bitcoin Core RSS](https://bitcoincore.org/en/rss/), [Bitcoin Core Security Advisories](https://bitcoincore.org/en/security-advisories/), [Bitcoin BIPs](https://github.com/bitcoin/bips) | Avvisi, release e cambi di protocollo. Distinguere bozza, proposta adottata, advisory pubblicato e impatto concreto sul software o sul protocollo. |
 | Crittografia e sicurezza trasversale | [IACR Cryptology ePrint Archive](https://eprint.iacr.org/), [NIST Post-Quantum Cryptography](https://csrc.nist.gov/projects/post-quantum-cryptography), [CISA advisories](https://www.cisa.gov/news-events/cybersecurity-advisories) | Paper originali e avvisi tecnici. I preprint sono segnalazioni da verificare. Limitare l'ingestione a metadati e argomenti pertinenti alle tecnologie effettivamente coinvolte. |
 | Ecosistema e infrastruttura crypto | [Ethereum Foundation](https://blog.ethereum.org/), [OKX EEA Announcements](https://www.okx.com/en-eu/help/category/announcements), [Coinbase Status](https://status.coinbase.com/history), [Circle Pressroom](https://www.circle.com/pressroom), [Tether News](https://tether.to/en/news/) | Sicurezza dei protocolli, sospensioni, liquidità, depeg, riserve e cambi operativi. Stato Coinbase già configurato; per gli altri usare feed o API autorizzati dove disponibili. |
@@ -42,6 +42,10 @@ Il candidato supporta una whitelist di **fino a dieci ID**. X richiede token, co
 1. **Raccogli e registra.** Salva fonte, tipo di fonte, link canonico, prima pubblicazione verificabile e prima acquisizione. Collega un annuncio, i suoi repost e gli articoli che lo riprendono allo stesso evento. Attribuisci più valore a un dettaglio nuovo verificato e conserva la traccia delle revisioni.
 2. **Classifica ciò che è materiale per Bitcoin.** Distingui scoperta teorica, advisory con impatto pratico, compromissione di un singolo servizio o wallet, cambi di protocollo e notizie macro. Ollama estrae informazioni dai testi acquisiti dai collector. La ricerca e il download rimangono compiti dei connettori, mentre il modello locale riceve solo titolo ed estratto già acquisiti. Se un'azienda AI annuncia un modello, il suo peso resta assente finché l'analisi non identifica un nesso materiale.
 3. **Conferma e misura.** Usa la fonte primaria per determinare identità, tecnologia coinvolta, gravità e informazioni mancanti. Una dichiarazione congiunta ripubblicata da più account resta una sola evidenza. La sessione, la liquidità e il ritardo servono a contestualizzare la reazione del prezzo. Il prezzo OKX e lo storico PostgreSQL misurano il movimento già avvenuto; i punteggi non sostituiscono le conferme. In R2 registra il risultato e il target ipotetico in osservazione, prima di ogni eventuale uso nei target PAPER effettivi.
+
+### Conferma e diffusione dello stesso evento
+
+L'aggregazione tra testate deve conservare un evento con timestamp originale e una traccia per ciascuna fonte. Dieci articoli che citano lo stesso comunicato aggiungono copertura editoriale, soprattutto se arrivano in poco tempo. Una verifica autonoma o un documento che aggiunge fatti verificabili aumenta invece la solidità dell'evidenza. La copertura editoriale è una misura di diffusione da confrontare in replay con tempi e movimento del prezzo. Il suo conteggio da solo non genera un segnale direzionale.
 
 ## Criterio di collaudo per il caso AI e crittografia
 
