@@ -1,3 +1,4 @@
+import asyncio
 import os
 from datetime import timedelta
 from unittest.mock import AsyncMock
@@ -12,7 +13,7 @@ from btc_os.config import Settings
 from btc_os.domain import now
 from btc_os.intel.context import composite, order_flow, sessions
 from btc_os.intel.models import Document, Event, Extraction
-from btc_os.intel.sources import Feed, extract, parse_feed
+from btc_os.intel.sources import RSS_FEEDS, Feed, extract, parse_feed
 from btc_os.intel.store import IntelStore
 from btc_os.intel.timing import assess
 
@@ -42,6 +43,43 @@ def test_feed_deduplicates_content_and_rejects_untrusted_publisher():
         parse_feed(b"<!DOCTYPE rss><rss/>", FEED, stamp)
     item = parse_feed(rss("Headline", date=""), FEED, stamp)[0]
     assert item.published_at is None
+
+
+def test_press_coverage_preserves_each_outlet_and_the_primary_source():
+    stamp = now()
+    publication = stamp.isoformat()
+    feeds = {feed.name: feed for feed in RSS_FEEDS}
+    documents = {}
+    for name in ("openai", "coindesk", "decrypt"):
+        feed = feeds[name]
+        item = rss("Joint statement", f"https://{feed.hosts[0]}/statement", publication)
+        document = parse_feed(item, feed, stamp)[0]
+        assert parse_feed(item, feed, stamp + timedelta(seconds=1))[0].id == document.id
+        documents[name] = document
+    assert len({doc.id for doc in documents.values()}) == 3
+    assert documents["openai"].verified_source
+    assert not documents["coindesk"].verified_source
+    assert not documents["decrypt"].verified_source
+
+
+async def test_rss_failure_reports_http_status(tmp_path, monkeypatch):
+    from btc_os.intel.service import Intelligence
+
+    intel = Intelligence(
+        Settings(data_root=tmp_path, _env_file=None), lambda: (None, 0, 0, 0), AsyncMock()
+    )
+    report = AsyncMock(side_effect=asyncio.CancelledError)
+    monkeypatch.setattr(intel, "report", report)
+    feed = next(feed for feed in RSS_FEEDS if feed.name == "bls")
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda request: httpx.Response(403))
+        ) as client:
+            with pytest.raises(asyncio.CancelledError):
+                await intel.collector(client, feed)
+        report.assert_awaited_once_with("bls", False, "http_403")
+    finally:
+        intel.close()
 
 
 def event(stamp):
@@ -111,6 +149,20 @@ def test_future_or_unprocessed_news_never_affects_shadow():
     incomplete = assess(-0.25, stamp, current, [], lambda *args: None)
     assert incomplete["reason"] == "market_history_incomplete"
     assert incomplete["suggested_target"] == 0
+
+
+def test_unconfirmed_press_does_not_change_the_shadow_target():
+    stamp = now()
+    item = event(stamp)
+    coverage = item.model_copy(
+        update={"document": item.document.model_copy(update={"verified_source": False})}
+    )
+    current = quote("65000", stamp=stamp)
+    result = assess(
+        -0.25, stamp, current, [coverage], lambda _, cutoff, __: quote("65000", stamp=cutoff)
+    )
+    assert result["event"] is None
+    assert result["suggested_target"] == -0.25
 
 
 def test_microstructure_distinguishes_fixture_and_unknown():
