@@ -66,8 +66,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Windows wizard failed' }
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./scripts/verify_release.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Windows health failed' }
-          powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./scripts/stop.ps1
-          if ($LASTEXITCODE -ne 0) { throw 'Windows stop failed' }
+          cmd.exe /d /c 'STOP_PAPER.bat < NUL'
+          if ($LASTEXITCODE -ne 0) { throw 'Windows stop launcher failed' }
+          if (Test-Path .runtime/app.pid) { throw 'Windows stop launcher left the PAPER PID file' }
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: windows-evidence, path: reports/}

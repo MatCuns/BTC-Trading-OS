@@ -80,7 +80,7 @@ The wizard checks Python 3.12 and PostgreSQL, points to official installers wher
 
 [Guida per Matteo →](docs/START_HERE.md) · [Server operations →](docs/OPERATIONS.md) · [Acceptance gates →](docs/ACCEPTANCE.md)
 
-If you already run the R2 candidate, use [START_HERE](docs/START_HERE.md) to resume validation. Overview shows PAPER controls and timestamp-aligned directional scores. Markets shows the live top of book and compares it with the same weekday and local time slot in PostgreSQL.
+If you already run the R2 candidate, use [START_HERE](docs/START_HERE.md) to resume validation. Use **STOP_PAPER.bat** in the candidate folder to stop that instance. Overview shows PAPER controls and timestamp-aligned directional scores. Markets shows the live top of book and compares it with the same weekday and local time slot in PostgreSQL.
 
 ## Built around the hardware already available
 
