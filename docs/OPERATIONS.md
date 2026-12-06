@@ -44,7 +44,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\doctor.ps1
 
 Salute attesa: environment INTERNAL_PAPER, live_enabled false, database true, reconciled true. KILL_SWITCH è normale al primo avvio. STALE_FEED deve sparire dopo la prima quote valida; in caso contrario vedere System/feed message. Nessuna apertura mentre i gate sono bloccati. Se il DB si interrompe, correggi il servizio/configurazione, ferma e riavvia l'app: non esiste un retry cieco di ordini.
 
-Per fermare:
+Nel candidato R2 fai doppio clic su **STOP_PAPER.bat** nella cartella dell'istanza da fermare. Negli ZIP precedenti, oppure da PowerShell, usa questo comando dalla stessa cartella:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\stop.ps1

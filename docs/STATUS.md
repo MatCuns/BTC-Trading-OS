@@ -40,6 +40,7 @@ Aggiornato il 6 dicembre 2026. La fase attuale è **R2 Intelligence in collaudo 
 - Contesto iniziale per macro, cross-asset, microstruttura, derivati, news e crypto breadth. FRED, X e feed macro strutturato restano opt-in. Esempi e fonti sono documentati in [OPERATIONS](OPERATIONS.md) e [OKX_COMPATIBILITY](OKX_COMPATIBILITY.md).
 - Overview mostra pressione LONG/SHORT, contributi per fattore, freschezza delle fonti e storico degli score allineato al grafico della sessione. Markets confronta spread, volatilità e quantità al miglior bid e ask con lo stesso giorno e ora locale delle settimane passate. Il profilo richiede almeno tre settimane comparabili e registra il target shadow prima e dopo il filtro.
 - La [copertura news](NEWS_SOURCES.md) riporta i feed configurati, le prove dei feed candidati e la whitelist X proposta. Il parser ha acquisito il comunicato OpenAI–Anthropic di prova; l'associazione automatica di articoli riscritti su domini diversi resta da validare e implementare.
+- `STOP_PAPER.bat` consente di fermare dal candidato Windows il processo PAPER della stessa installazione. Usa il controllo di appartenenza del processo già presente in `scripts/stop.ps1`.
 
 ### Modello locale scelto
 
