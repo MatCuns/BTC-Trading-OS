@@ -134,7 +134,7 @@ def database_setup(
     pending.unlink()
 
 
-def backup(executable: str, restore: bool = False) -> None:
+def backup(executable: str, restore: bool = False, archive: Path | None = None) -> None:
     settings = Settings()
 
     url = make_url(settings.database_url.get_secret_value())
@@ -150,10 +150,13 @@ def backup(executable: str, restore: bool = False) -> None:
     settings.backup_root.mkdir(parents=True, exist_ok=True)
     if restore:
         files = sorted(settings.backup_root.glob("paper-*.dump"))
-        if not files:
+        if archive is None and not files:
             raise ValueError("No backup available")
         # Archive readability check only; real restore uses an isolated new DB in CI.
-        result = subprocess.run([executable, "--list", str(files[-1])], capture_output=True)
+        result = subprocess.run(
+            [executable, "--list", str(archive if archive is not None else files[-1])],
+            capture_output=True,
+        )
         if result.returncode:
             raise RuntimeError("Backup archive is unreadable")
         print(json.dumps({"archive_readable": True, "restore_to_database_tested": False}))
@@ -194,17 +197,29 @@ def backup(executable: str, restore: bool = False) -> None:
         print(json.dumps({"backup": str(destination), "bytes": destination.stat().st_size}))
 
 
-def restore_drill(executable: str) -> None:
+def restore_drill(
+    executable: str, archive: Path | None = None, *, prepare_r2: bool = False
+) -> None:
     """Restore only into a newly generated database; never replace or drop a DB."""
     settings = Settings()
     files = sorted(settings.backup_root.glob("paper-*.dump"))
-    if not files:
-        raise ValueError("No backup available")
+    if archive is None:
+        if prepare_r2:
+            raise ValueError("Select the explicit pre-upgrade R2 archive")
+        if not files:
+            raise ValueError("No backup available")
+        archive = files[-1]
+    archive = archive.resolve(strict=True)
     data = json.loads(input())
 
     url = make_url(settings.database_url.get_secret_value())
     admin = data["admin"]
     password = data["password"]
+    role = url.username
+    if prepare_r2 and (url.host not in {"127.0.0.1", "localhost"} or not role or role == admin):
+        raise ValueError(
+            "R2 rollback preparation requires local PostgreSQL and a separate app role"
+        )
     database = "btc_restore_check_" + now().strftime("%Y%m%d%H%M%S") + "_" + secrets.token_hex(3)
     with psycopg.connect(
         host=url.host,
@@ -233,7 +248,7 @@ def restore_drill(executable: str) -> None:
             "--no-privileges",
             "-d",
             database,
-            str(files[-1]),
+            str(archive),
         ],
         env=env,
         capture_output=True,
@@ -254,12 +269,58 @@ def restore_drill(executable: str) -> None:
         count = conn.execute("SELECT count(*) FROM paper.fills").fetchone()
         if not count or count[0] < len(ledger.fills):
             raise RuntimeError("Restored fills do not match runtime")
+        if prepare_r2:
+            from btc_os.intel.store import metadata as intel_metadata
+
+            schemas = ("paper", "market", "system")
+            for name in intel_metadata.tables:
+                present = conn.execute("SELECT to_regclass(%s)", (name,)).fetchone()
+                if not present or not present[0]:
+                    raise ValueError("Selected archive lacks the R2 intelligence schema")
+            privileges = conn.execute(
+                "SELECT rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls "
+                "FROM pg_roles WHERE rolname=%s",
+                (role,),
+            ).fetchone()
+            if privileges is None or any(privileges) or role is None:
+                raise ValueError("Expected the existing limited application role")
+            app, target = sql.Identifier(role), sql.Identifier(database)
+            conn.execute(sql.SQL("REVOKE ALL ON DATABASE {} FROM PUBLIC").format(target))
+            conn.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(target, app))
+            conn.execute("REVOKE CREATE ON SCHEMA public FROM PUBLIC")
+            # The R2-Replay dump deliberately excludes the public schema.
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS public.alembic_version (version_num varchar(32) PRIMARY KEY)"
+            )
+            conn.execute(
+                "INSERT INTO public.alembic_version SELECT '0002' WHERE NOT EXISTS (SELECT 1 FROM public.alembic_version)"
+            )
+            if conn.execute("SELECT version_num FROM public.alembic_version").fetchall() != [
+                ("0002",)
+            ]:
+                raise ValueError("Archive revision is incompatible with R2-Replay")
+            conn.execute(sql.SQL("GRANT SELECT ON public.alembic_version TO {}").format(app))
+            for schema in (*schemas, "intel"):
+                grant = (
+                    sql.SQL("SELECT, INSERT")
+                    if schema == "intel"
+                    else sql.SQL("SELECT, INSERT, UPDATE")
+                )
+                schema_id = sql.Identifier(schema)
+                conn.execute(sql.SQL("GRANT USAGE ON SCHEMA {} TO {}").format(schema_id, app))
+                conn.execute(
+                    sql.SQL("GRANT {} ON ALL TABLES IN SCHEMA {} TO {}").format(
+                        grant, schema_id, app
+                    )
+                )
+            conn.execute(sql.SQL("GRANT UPDATE ON intel.source_health TO {}").format(app))
     print(
         json.dumps(
             {
                 "restore_to_isolated_database": True,
                 "test_database": database,
                 "operational_database_changed": False,
+                "r2_runtime_prepared": prepare_r2,
                 "action": "Test database retained for review; no automatic deletion",
             }
         )
@@ -298,6 +359,8 @@ def main() -> None:
         ],
     )
     parser.add_argument("--executable", default="pg_dump")
+    parser.add_argument("--archive", type=Path)
+    parser.add_argument("--prepare-r2", action="store_true")
     args = parser.parse_args()
     try:
         if args.command == "db-setup":
@@ -309,10 +372,10 @@ def main() -> None:
             migrate_intelligence()
             return
         if args.command == "restore-drill":
-            restore_drill(args.executable)
+            restore_drill(args.executable, args.archive, prepare_r2=args.prepare_r2)
             return
         if args.command in {"backup", "restore-check"}:
-            backup(args.executable, args.command == "restore-check")
+            backup(args.executable, args.command == "restore-check", args.archive)
             return
         store = PostgresStore(Settings().database_url.get_secret_value())
         store.ping()

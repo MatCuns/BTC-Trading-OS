@@ -43,7 +43,7 @@ async def test_real_transaction_ledger_restart_and_separation():
 @pytest.mark.skipif(
     not os.environ.get("BTC_TEST_DATABASE_URL"), reason="Requires isolated PostgreSQL"
 )
-def test_resumable_bootstrap_and_minimum_runtime_privileges(tmp_path):
+def test_resumable_bootstrap_and_minimum_runtime_privileges(tmp_path, capsys):
     from subprocess import CompletedProcess
     from unittest.mock import patch
 
@@ -100,11 +100,45 @@ def test_resumable_bootstrap_and_minimum_runtime_privileges(tmp_path):
         assert runtime.reconciled
         backup("pg_dump")
         backup("pg_restore", restore=True)
+        admin_input = json.dumps({"admin": url.username, "password": url.password or ""}) + "\n"
         with patch(
             "sys.stdin",
-            StringIO(json.dumps({"admin": url.username, "password": url.password or ""}) + "\n"),
+            StringIO(admin_input),
         ):
             restore_drill("pg_restore")
+        archive = next((tmp_path / "backup").glob("paper-*.dump"))
+        backup("pg_restore", restore=True, archive=archive)
+        capsys.readouterr()
+        with patch("sys.stdin", StringIO(admin_input)):
+            restore_drill("pg_restore", archive, prepare_r2=True)
+        restored = json.loads(capsys.readouterr().out)
+        assert restored["r2_runtime_prepared"] is True
+        assert restored["operational_database_changed"] is False
+        current = make_url(app_url)
+        assert restored["test_database"] != current.database
+        recovery_url = current.set(database=restored["test_database"]).render_as_string(
+            hide_password=False
+        )
+        recovery_store = PostgresStore(recovery_url)
+        try:
+            recovered = TradingEngine(
+                Settings(database_url=recovery_url, _env_file=None), recovery_store
+            )
+            recovered.start()
+            assert recovered.reconciled and recovered.ledger.account.kill_switch
+            with recovery_store.engine.connect() as conn:
+                assert (
+                    conn.execute(text("SELECT version_num FROM public.alembic_version")).scalar()
+                    == "0002"
+                )
+                assert conn.execute(
+                    text("SELECT has_table_privilege('intel.source_health', 'UPDATE')")
+                ).scalar()
+                assert not conn.execute(
+                    text("SELECT has_table_privilege('paper.fills', 'DELETE')")
+                ).scalar()
+        finally:
+            recovery_store.close()
         app_store.close()
 
 

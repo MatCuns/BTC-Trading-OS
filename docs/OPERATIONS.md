@@ -74,7 +74,18 @@ Il dump applicativo include paper, system e market. Conserva a parte `.env` prot
 
 Su checkout Git: doppio clic UPDATE_PAPER.bat. Accetta solo un tag PAPER pubblicato, verifica origin e working tree pulito, effettua backup/check archivio, ferma app, seleziona il tag esatto, reinstalla dipendenze, ricompila la UI e verifica. Non si aggiorna a ogni push e non avvia LIVE. R1 usa solo migrazione 0001; upgrade di schema futuri richiedono uno step admin dedicato.
 
-Su ZIP: estrai una nuova release in **nuova cartella**, conserva la vecchia, copia solo `.env` localmente e avvia il nuovo START_PAPER.bat dopo avere fermato la vecchia app. Non avviare due copie sullo stesso DB. Rollback: ferma la nuova versione, riapri START_PAPER.bat nella vecchia cartella. In Git lo script salva `.runtime/rollback-commit.txt` e ripristina il codice precedente se l'avvio fallisce; ripeti START_PAPER.bat per ricompilare. Un rollback codice non annulla migrazioni SQL e non ripristina automaticamente i dati.
+Per aggiornare da ZIP, estrai la release in una nuova cartella, conserva la vecchia e copia solo `.env` localmente. Avvia il nuovo `START_PAPER.bat` dopo l'arresto della vecchia app. In Git lo script salva `.runtime/rollback-commit.txt` e ripristina il codice precedente se l'avvio fallisce. Ripeti `START_PAPER.bat` per ricompilare. Il rollback del codice lascia i dati alla revisione corrente.
+
+### Rollback da R2 Final RC a R2-Replay
+
+Ferma R2 Final RC. Dalla cartella del candidato ripristina il dump esatto creato prima di avviarlo. Sostituisci `<dump>` con il nome del file che ha restituito `backup.ps1`.
+
+```powershell
+.\STOP_PAPER.bat
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\restore_check.ps1 -Full -PrepareR2 -Archive 'D:\BTC-Backup\<dump>.dump'
+```
+
+Il percorso prepara un nuovo database `btc_restore_check_*` con la revisione `0002` e i privilegi dell'utente applicativo esistente. Quando l'output riporta `r2_runtime_prepared: true`, salva una copia locale protetta del `.env` di **R2-Replay**. Nel `.env` di R2-Replay sostituisci solo il nome del database alla fine di `BTC_DATABASE_URL` con il `test_database` restituito. Avvia `START_PAPER.bat` da R2-Replay e controlla riconciliazione e kill switch. Il database operativo originale rimane disponibile con i dati acquisiti dal candidato. R2-Replay riparte dalla fotografia del dump.
 
 ## Avvio al logon e diagnosi
 

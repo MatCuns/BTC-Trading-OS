@@ -42,6 +42,7 @@ Aggiornato il 6 dicembre 2026. La fase attuale è **R2 Intelligence in collaudo 
 - Aggiunti OpenAI, CoinDesk e Decrypt. La timeline raggruppa le riprese collegate esplicitamente allo stesso documento primario, mostra il relativo orario originale e conta le testate distinte nella vista recente. Articoli con associazione incerta restano separati. La copertura stampa rimane in osservazione. Il collaudo dei nuovi feed sullo Xeon resta aperto. [Copertura news](NEWS_SOURCES.md).
 - Replay sintetici per crollo e rally, fonte primaria acquisita in ritardo, aggiornamento distinto, storico mancante e forte movimento senza news. Il replay PostgreSQL verifica che le riprese non spostino l'orario originale e che una quotazione acquisita dopo la decisione resti fuori dal calcolo.
 - `STOP_PAPER.bat` consente di fermare dal candidato Windows il processo PAPER della stessa installazione. Usa il controllo di appartenenza del processo già presente in `scripts/stop.ps1`.
+- Il [rollback da R2 Final RC](OPERATIONS.md#rollback-da-r2-final-rc-a-r2-replay) usa il dump pre-aggiornamento e prepara un database isolato per riavviare R2-Replay con la revisione `0002` e il ruolo applicativo esistente.
 
 ### Modello locale scelto
 

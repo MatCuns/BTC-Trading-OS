@@ -107,8 +107,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: {name: compiled-terminal, path: 'frontend/dist/'}
       - name: Package R2 candidate for local acceptance
+        if: github.event_name == 'pull_request'
         run: python scripts/build_release.py --r2-candidate
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
         with:
           name: r2-windows-candidate
           path: 'release/*r2-candidate.zip*'
@@ -132,6 +134,36 @@ jobs:
           name: r2-final-rc-windows
           path: 'release/*r2-final-rc1.zip*'
           if-no-files-found: error
+      - name: Publish R2 Final RC Windows ZIP and checksum
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const {owner, repo} = context.repo;
+            const tag = 'v0.2.0-r2-final-rc1';
+            const zip = `BTC-Quant-OS-${tag}.zip`;
+            try {
+              await github.rest.repos.getReleaseByTag({owner, repo, tag});
+              core.info('Existing R2 Final RC prerelease preserved.');
+              return;
+            } catch (e) { if (e.status !== 404) throw e; }
+            const release = await github.rest.repos.createRelease({
+              owner, repo, tag_name: tag, target_commitish: context.sha,
+              name: 'BTC Quant OS · R2 Final RC', draft: true, prerelease: true,
+              body: 'Candidato cumulativo Windows per R2-Replay, in modalità PAPER. ' +
+                'Verifica lo SHA-256 prima di estrarre e segui [START_HERE](https://github.com/' +
+                `${owner}/${repo}/blob/${context.sha}/docs/START_HERE.md). ` +
+                'Collaudo sullo Xeon e validazione quantitativa ancora aperti.'
+            });
+            for (const name of [zip, `${zip}.sha256`]) {
+              const data = fs.readFileSync(`release/${name}`);
+              await github.rest.repos.uploadReleaseAsset({
+                owner, repo, release_id: release.data.id, name, data,
+                headers: {'content-type': 'application/octet-stream', 'content-length': data.length}
+              });
+            }
+            await github.rest.repos.updateRelease({owner, repo, release_id: release.data.id,
+              draft: false, prerelease: true, make_latest: 'false'});
       - uses: actions/github-script@v7
         with:
           script: |
