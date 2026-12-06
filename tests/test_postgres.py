@@ -260,6 +260,77 @@ def test_linked_news_replay_uses_the_original_and_point_in_time_prices():
         assert shadow["event"]["post_publication_bps"] == pytest.approx((64600 / 65000 - 1) * 10000)
         assert shadow["suggested_target"] == 0
         assert shadow["priced_in_probability"] is None
+
+        from unittest.mock import AsyncMock
+
+        from btc_os.intel.service import Intelligence
+
+        horizon = timedelta(minutes=30)
+        reader.save(
+            "score_events",
+            "event-replay-decision",
+            asof,
+            {
+                "asof_utc": asof.isoformat(),
+                "shadow": shadow,
+                "decision_quote": current.model_dump(mode="json"),
+                "friction_bps": 14,
+            },
+        )
+        assert not reader.pending_outcomes(
+            instrument, asof + horizon - timedelta(seconds=1), horizon
+        )
+        end = asof + horizon
+        writer.event(tick("64600", end))
+        writer.event(tick("63000", end, timedelta(seconds=1)))
+        intel = Intelligence(
+            Settings(database_url=url, _env_file=None), lambda: (None, 0, 0, 0), AsyncMock()
+        )
+        try:
+            assert intel.evaluate_outcomes(tick("64600", end), end)["n"] == 1
+            assert intel.evaluate_outcomes(tick("64600", end), end)["n"] == 1
+            (outcome,) = reader.calibration_outcomes(instrument)
+            assert outcome["priced_in"] is True
+            assert outcome["outcome_known_at"] == end.isoformat()
+        finally:
+            intel.close()
     finally:
         reader.close()
         writer.close()
+
+
+@pytest.mark.skipif(
+    not os.environ.get("BTC_TEST_DATABASE_URL"), reason="Isolated PostgreSQL required"
+)
+def test_intelligence_stores_10k_documents_with_bounded_queue_reads():
+    from datetime import UTC, datetime, timedelta
+
+    from btc_os.intel.models import Document
+    from btc_os.intel.store import IntelStore
+
+    store = IntelStore(os.environ["BTC_TEST_DATABASE_URL"])
+    stamp = datetime(2020, 1, 1, tzinfo=UTC)
+    rows = [
+        Document(
+            id=f"bulk-ci-{index:05}",
+            event_key=f"bulk-ci-{index:05}",
+            source="synthetic",
+            url=f"https://example.test/{index}",
+            title="Synthetic volume test",
+            excerpt="",
+            published_at=stamp,
+            first_seen_at=stamp,
+            verified_source=False,
+        )
+        for index in range(10_000)
+    ]
+    try:
+        for start in range(0, len(rows), 100):
+            store.add_documents(rows[start : start + 100])
+        assert [doc.id for doc in store.pending(stamp - timedelta(seconds=1), 8)] == [
+            doc.id for doc in rows[:8]
+        ]
+        timeline, stories = store.news_timeline(stamp, 15)
+        assert len(timeline) == len(stories) == 15
+    finally:
+        store.close()

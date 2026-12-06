@@ -26,6 +26,7 @@ class Document(Record):
     revision: int = Field(default=0, ge=0)
     novelty: Literal["original", "revision_or_repost"] = "original"
     primary_reference: str | None = None
+    ambiguous_reference: bool = False
 
 
 def news_event_key(url: str) -> str:
@@ -37,6 +38,7 @@ class NewsStory(Record):
     primary: Document | None
     documents: list[Document]
     coverage_sources: list[str]
+    associations: dict[str, str] = Field(default_factory=dict)
 
 
 class Extraction(Record):

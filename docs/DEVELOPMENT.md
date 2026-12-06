@@ -37,6 +37,7 @@ Non inviare ordini LIVE e non cancellare dati operativi.
 ## Qualità e rilascio
 La CI R1 esegue ruff, mypy, pytest con PostgreSQL reale su Linux/Windows, parsing PowerShell, boot del processo Windows e test browser desktop/mobile. Le modifiche solo documentali richiedono revisione di coerenza/link.
 Release di codice: eseguire i controlli pertinenti e registrare quelli non disponibili.
+R2 Final RC: il workflow principale genera dopo i gate uno ZIP compilato con manifest e SHA-256. Un test riprodotto sul runner resta distinto dal collaudo sullo Xeon e dai risultati quantitativi.
 main resta stabile; una PR integrata non aggiorna il server automaticamente.
 
 

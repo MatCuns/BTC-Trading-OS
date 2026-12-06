@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -8,6 +9,7 @@ from fastapi import FastAPI, Header, HTTPException, Request, WebSocket, WebSocke
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from sqlalchemy.exc import SQLAlchemyError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from btc_os import __version__
@@ -15,7 +17,7 @@ from btc_os.config import Settings
 from btc_os.domain import Quote, TargetRequest, now
 from btc_os.engine import TradingEngine
 from btc_os.feed import MarketFeed
-from btc_os.intel.research import observed_metrics
+from btc_os.intel.research import completed_episodes, observed_metrics
 from btc_os.intel.service import Intelligence
 from btc_os.observability import RUN_ID, configure_logs
 from btc_os.risk import RiskRejected
@@ -48,6 +50,8 @@ def create_app(
         if config.intel_enabled and start_feed and isinstance(storage, PostgresStore)
         else None
     )
+    if intelligence and config.intel_paper_filter_enabled:
+        engine.reference_entry_cap = intelligence.reference_entry_cap
     log = configure_logs(config.data_root)
     started = now()
 
@@ -113,7 +117,17 @@ def create_app(
         if not engine.reconciled:
             return {"status": "unavailable"}
         cost = float(2 * (config.taker_fee + config.slippage_bps / 10_000))
-        return observed_metrics(list(engine.history), engine.ledger, cost)
+        history, ledger = list(engine.history), engine.ledger.model_copy(deep=True)
+        context = {}
+        if intelligence and ledger.instrument and (episodes := completed_episodes(ledger)):
+            entries = [datetime.fromisoformat(row["start"]) for row in episodes[-60:]]
+            with suppress(SQLAlchemyError):
+                context = await asyncio.to_thread(
+                    intelligence.store.episode_context, ledger.instrument.inst_id, entries
+                )
+        return observed_metrics(history, ledger, cost, context) | {
+            "configured_slippage_bps": float(config.slippage_bps)
+        }
 
     @app.get("/api/intelligence")
     async def intel_state() -> dict[str, Any]:

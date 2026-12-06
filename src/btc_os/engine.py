@@ -1,6 +1,7 @@
 import asyncio
 import math
 from collections import deque
+from collections.abc import Callable
 from decimal import Decimal
 from typing import Any
 from uuid import uuid4
@@ -54,6 +55,31 @@ class TradingEngine:
         self.history: deque[dict[str, Any]] = deque(maxlen=3600)
         self.last_snapshot = now()
         self.last_strategy = now()
+        self.reference_entry_cap: Callable[[Quote, Decimal], Decimal] | None = None
+
+    def guarded_reference_target(self, quote: Quote, requested: Decimal) -> Decimal | None:
+        if not self.settings.intel_paper_filter_enabled or not requested:
+            return requested
+        account, instrument = self.ledger.account, self.ledger.instrument
+        if not instrument:
+            return None
+        if requested * account.quantity < 0:
+            # Commit a reduction first. A later reference cycle assesses the entry afresh.
+            return D(0)
+        equity = account.equity(quote.last, instrument.contract_btc)
+        if equity <= 0:
+            return None
+        exposure = abs(account.quantity * instrument.contract_btc * quote.last / equity)
+        if abs(requested) <= exposure:
+            return requested
+        cap = self.reference_entry_cap(quote, requested) if self.reference_entry_cap else D(0)
+        allowed = min(abs(requested), abs(cap)) if cap * requested > 0 else D(0)
+        if allowed < abs(requested):
+            self.decision(
+                "REFERENCE_ENTRY_FILTER",
+                f"PAPER shadow cap {requested} -> {allowed.copy_sign(requested)}",
+            )
+        return allowed.copy_sign(requested) if allowed > exposure else None
 
     def start(self) -> None:
         try:
@@ -301,6 +327,9 @@ class TradingEngine:
                     {
                         "timestamp": quote.timestamp.isoformat(),
                         "price": str(quote.last),
+                        "spread_bps": float(
+                            20_000 * (quote.ask - quote.bid) / (quote.ask + quote.bid)
+                        ),
                         "equity": str(equity) if self.reconciled else None,
                     }
                 )
@@ -377,7 +406,9 @@ class TradingEngine:
                     target = self.strategy.target(quote.last)
                     if len(self.strategy.prices) >= 60:
                         try:
-                            self._target(TargetRequest(client_id=uuid4().hex, target=target))
+                            guarded = self.guarded_reference_target(quote, target)
+                            if guarded is not None:
+                                self._target(TargetRequest(client_id=uuid4().hex, target=guarded))
                         except RiskRejected as exc:
                             self.decision("BLOCKED", str(exc))
                 # Durable position, stop and day/high-water state on each accepted tick.

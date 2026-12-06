@@ -92,8 +92,20 @@ def assess(
         score = (
             min(1.0, max(0.0, max(aligned) / normalization)) if aligned and normalization else None
         )
+        phase = "history_incomplete"
+        if pre is not None and post is not None:
+            if direction * pre > 0 and direction * post < 0:
+                phase = "reversal_after_release"
+            elif direction * pre > max(0, direction * post):
+                phase = "predominantly_before_release"
+            elif direction * post > 0:
+                phase = "extension_after_release"
+            else:
+                phase = "no_aligned_move"
         shadow["event"] = {
             "id": event.id,
+            "event_key": event.document.event_key,
+            "direction": direction,
             "published_at": published.isoformat(),
             "news_age_seconds": age,
             "ingestion_delay_seconds": (event.document.first_seen_at - published).total_seconds(),
@@ -105,6 +117,7 @@ def assess(
             "since_30m_before_bps": total,
             "pre_event_volatility_bps": rms,
             "priced_in_score": score,
+            "reaction_phase": phase,
             "quality": "available" if score is not None else "insufficient_history",
         }
         news_allowance = (1 - score) * max(0.0, 1 - age / 7200) if score is not None else 0.0

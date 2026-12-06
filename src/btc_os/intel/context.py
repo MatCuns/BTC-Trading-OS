@@ -1,5 +1,7 @@
 import math
-from datetime import datetime, timedelta
+from collections.abc import Mapping, Sequence
+from datetime import date, datetime, timedelta
+from statistics import StatisticsError, correlation, mean, stdev
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -35,6 +37,7 @@ FRED_SERIES = {
     "DEXJPUS": "USDJPY",
     "DEXCHUS": "USDCNY onshore",
     "DEXUSEU": "EURUSD",
+    "GOLDAMGBD228NLBM": "London gold",
 }
 
 
@@ -84,7 +87,7 @@ def directional_scores(signals: list[Signal], stamp: datetime) -> dict[str, Any]
         signal
         for signal in signals
         if signal.asof_utc <= stamp < signal.expiry_utc
-        and signal.availability in {"real_time", "delayed", "market_closed"}
+        and signal.availability in {"real_time", "delayed"}
         and signal.score is not None
         and signal.quality > 0
     ]
@@ -118,8 +121,76 @@ def directional_scores(signals: list[Signal], stamp: datetime) -> dict[str, Any]
         "short": round(short, 5) if coverage else None,
         "coverage": round(coverage, 5),
         "net": round(long - short, 5) if coverage else None,
+        "coverage_adjusted_net": round((long - short) * coverage, 5) if coverage else None,
         "factors": factors,
     }
+
+
+def derivatives_pressure(
+    previous: tuple[datetime, str, float, float] | None,
+    stamp: datetime,
+    quote: Quote,
+    contracts: float | None,
+) -> tuple[float | None, dict[str, float | str | None]]:
+    if (
+        previous is None
+        or contracts is None
+        or contracts <= 0
+        or previous[1] != quote.inst_id
+        or not timedelta(0) < stamp - previous[0] <= timedelta(minutes=3)
+        or not 0 <= (stamp - quote.timestamp).total_seconds() <= 10
+    ):
+        return None, {"reason": "requires two fresh OI and price samples"}
+    oi_move = math.log(contracts / previous[2]) * 10_000
+    price_move = math.log(float(quote.last) / previous[3]) * 10_000
+    # Growing participation can corroborate an observed direction. OI, including
+    # falling OI during an unwind, does not identify a direction by itself.
+    score = math.tanh(price_move / 25) if oi_move > 0 and price_move else None
+    return score, {
+        "oi_change_bps": oi_move,
+        "price_change_bps": price_move,
+        "reason": "price with rising OI" if score is not None else "no directional OI confirmation",
+    }
+
+
+def cross_asset_pressure(
+    series: Mapping[str, Sequence[tuple[date, float]]], btc: Mapping[date, float]
+) -> tuple[float | None, float, dict[str, float | int | str | None]]:
+    estimates: list[tuple[float, float]] = []
+    details: dict[str, float | int | str | None] = {}
+    for name, points in series.items():
+        pairs = [
+            (
+                b - a if name == "US 10-year yield" else math.log(b / a),
+                math.log(btc[end] / btc[start]),
+            )
+            for (start, a), (end, b) in zip(points, points[1:], strict=False)
+            if start in btc and end in btc and (name == "US 10-year yield" or min(a, b) > 0)
+        ]
+        if len(pairs) < 21 or points[-1][0] not in btc or points[-2][0] not in btc:
+            continue
+        x, y = zip(*pairs[:-1], strict=True)
+        x, y = x[-20:], y[-20:]
+        try:
+            rho = correlation(x, y)
+            recent = correlation(x[-10:], y[-10:])
+            if rho * recent <= 0:
+                details[f"{name} relationship"] = "unstable"
+                continue
+            z = (pairs[-1][0] - mean(x)) / stdev(x)
+        except StatisticsError:
+            continue
+        strength = min(abs(rho), abs(recent))
+        estimates.append((math.tanh(z / 2) * math.copysign(1, rho), strength))
+        details |= {f"{name} correlation 20": rho, f"{name} correlation 10": recent}
+    weight = sum(strength for _, strength in estimates)
+    if not weight:
+        return None, 0, details | {"reason": "insufficient stable paired daily observations"}
+    return (
+        sum(value * strength for value, strength in estimates) / weight,
+        weight / len(series),
+        details | {"paired_series": len(estimates), "reason": "lagged rolling co-movement"},
+    )
 
 
 def composite(signals: list[Signal], stamp: datetime) -> tuple[float | None, float]:

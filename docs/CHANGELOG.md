@@ -1,6 +1,10 @@
 # Changelog
 
 ## R2 Intelligence — candidato
+- Completati percorsi direzionali condizionali per i sei factor, con score netto ponderato per copertura e astensione esplicita. Aggiunti BLS API e calendario, BoJ, Bitcoin Core, Ethereum Foundation e SEC.
+- Timeline con associazione prudente per concordanza di fatti, testo e tempi. L'incertezza dell'estrazione è visibile e la diffusione resta fuori dallo score.
+- Esiti a 30 minuti da prezzi point-in-time, report di affidabilità, benchmark netto, varianza, turnover, MAE/MFE campionati e coorti per regime e factor. Filtro R2 sugli ingressi automatici PAPER disponibile solo con opt-in.
+- Verifica ZIP con manifest e checksum, percorso cumulativo da R2-Replay e osservazione read-only con report redatto.
 - Raggruppate le riprese con riferimento esplicito a una fonte primaria acquisita. La timeline mostra l'orario originale e mantiene la copertura per testata. Aggiunti replay sintetici e controlli PostgreSQL point-in-time per l'ingresso tardivo.
 - Attivati i feed RSS OpenAI, CoinDesk e Decrypt. La copertura stampa resta visibile per testata in osservazione. La diagnostica RSS distingue errori HTTP, timeout, connessione, formato e persistenza.
 - Aggiunto `STOP_PAPER.bat` per arrestare con doppio clic l'istanza PAPER della cartella corrente.

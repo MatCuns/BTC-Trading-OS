@@ -1,6 +1,6 @@
 # Stato del progetto
 
-Aggiornato il 6 dicembre 2026. La fase attuale è **R2 Intelligence in collaudo PAPER**. Il primo collaudo Ollama sullo Xeon è completato. R1 `v0.1.0-paper` è la release stabile e il candidato R2 ha già girato sullo stesso server.
+Aggiornato il 6 dicembre 2026. La fase attuale è **R2 Intelligence in collaudo PAPER**. Il primo collaudo Ollama sullo Xeon riguarda R2-Replay. R1 `v0.1.0-paper` è la release stabile. Vedi la [matrice R2 e i gate del candidato](ACCEPTANCE.md#tracciabilità-r2).
 
 | Fase | Stato | Evidenza |
 | --- | --- | --- |
@@ -55,6 +55,8 @@ Qwen3 1.7B **Q4_K_M** sulla GTX 1050 Ti da 4 GB. Il candidato riusa la configura
 
 ## Prossimi passi della fase R2
 
-1. **Collaudo in blocco sullo Xeon:** osservare feed, diagnostica BLS, timeline e risorse con Qwen e Storj attivi. Per la copertura raggruppata serve un link primario esplicito negli estratti ricevuti.
-2. **Replay storico:** valutare l'aggregazione su feed reali, validare eventuali associazioni senza link e raccogliere esiti con timestamp e prezzi osservabili all'epoca. Stimare il valore informativo della diffusione separatamente dalle conferme indipendenti.
-3. **Prima del tag R2:** completare replay e forward test, copertura e scoring dei fattori, attribuzione dei contributi e validazione cronologica fuori campione prima di esporre una probabilità calibrata. I criteri sono nel [prompt R2](prompts/02_R2_INTELLIGENCE.md).
+Il lavoro di completamento parte da `426b311`, verificato nel [run di main](https://github.com/MatCuns/BTC-Trading-OS/actions/runs/47636575141). Aggiunge score condizionali dei factor, copertura ponderata, calendario e dati primari aggiuntivi, raggruppamento conservativo senza link, valutazione priced-in automatica e coorti analytics a partire dagli score disponibili all'ingresso.
+
+1. **Collaudo in blocco sullo Xeon:** controllare feed, fonti, timeline e risorse con Qwen e Storj. La guida unica è in [START_HERE](START_HERE.md).
+2. **Validazione quantitativa:** il campione operativo, la validazione fuori campione e la significatività delle coorti rimangono da misurare. Conservare la stessa build in osservazione per accumulare dati. L'attribuzione indipendente delle conferme senza una fonte verificabile resta indeterminata.
+3. **Tag stabile e R3:** decidere solo dopo i gate software, Windows e quantitativi del [prompt R2](prompts/02_R2_INTELLIGENCE.md).
