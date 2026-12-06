@@ -144,3 +144,122 @@ def test_market_profile_sql_is_point_in_time():
     finally:
         writer.close()
         reader.close()
+
+
+@pytest.mark.skipif(
+    not os.environ.get("BTC_TEST_DATABASE_URL"), reason="Isolated PostgreSQL required"
+)
+def test_linked_news_replay_uses_the_original_and_point_in_time_prices():
+    from datetime import UTC, datetime, timedelta
+
+    from btc_os.intel.models import Document, Event, Extraction, news_event_key
+    from btc_os.intel.store import IntelStore
+    from btc_os.intel.timing import assess
+
+    url = os.environ["BTC_TEST_DATABASE_URL"]
+    writer, reader = PostgresStore(url), IntelStore(url)
+    published = datetime(2026, 1, 5, 10, 0, tzinfo=UTC)
+    asof = published + timedelta(minutes=110)
+    original_url = "https://openai.com/index/replay-synthetic"
+
+    def press(source, slug, first_seen, publication):
+        article_url = f"https://{source}.test/{slug}"
+        return Document(
+            id=f"linked-replay-{slug}",
+            event_key=news_event_key(article_url),
+            source=source,
+            url=article_url,
+            title=slug,
+            excerpt="Synthetic coverage",
+            published_at=published + timedelta(minutes=publication),
+            first_seen_at=published + timedelta(minutes=first_seen),
+            verified_source=False,
+            primary_reference=original_url,
+        )
+
+    original = Document(
+        id="linked-replay-original",
+        event_key=news_event_key(original_url),
+        source="openai",
+        url=original_url,
+        title="Synthetic original",
+        excerpt="A Bitcoin service suspended deposits",
+        published_at=published,
+        first_seen_at=published + timedelta(minutes=95),
+        verified_source=True,
+    )
+    early_coverage = press("coindesk", "first-report", 92, 85)
+    coverage = [
+        press("decrypt", "second-outlet", 101, 100),
+        press("coindesk", "invalid-chronology", 102, -1),
+        press("coindesk", "later-coverage", 105, 104),
+        press("coindesk", "future-coverage", 111, 110),
+    ]
+    instrument = "EVENT-REPLAY-SQL-CI"
+
+    def tick(price, at, delay=timedelta()):
+        return quote(price, stamp=at).model_copy(
+            update={"inst_id": instrument, "ingest_time": at + delay}
+        )
+
+    try:
+        reader.add_documents([early_coverage, original, *coverage])
+        _, before_stories = reader.news_timeline(published + timedelta(minutes=94), 3)
+        first = next(
+            story for story in before_stories if story.documents[0].id == early_coverage.id
+        )
+        assert first.primary is None
+
+        recent, stories = reader.news_timeline(asof, 3)
+        assert original.id not in {row["id"] for row in recent}
+        story = next(story for story in stories if story.primary is not None)
+        assert story.primary == original
+        assert story.coverage_sources == ["coindesk", "decrypt"]
+        assert {doc.id for doc in story.documents} == {coverage[0].id, coverage[2].id}
+        unlinked = next(story for story in stories if story.primary is None)
+        assert unlinked.documents == [coverage[1]]
+
+        for at in (
+            published,
+            published - timedelta(minutes=30),
+            asof - timedelta(hours=1),
+            asof - timedelta(hours=24),
+        ):
+            writer.event(tick("65000", at))
+        writer.event(tick("64600", published, timedelta(minutes=111)))
+        current = tick("64600", asof)
+        scored_event = Event(
+            id=original.id,
+            document=story.primary,
+            processed_at=asof - timedelta(minutes=10),
+            expires_at=published + timedelta(hours=24),
+            model_version="synthetic",
+            status="valid",
+            extraction=Extraction(
+                event_type="security",
+                asset_scope="BTC",
+                directional_implication="bearish",
+                relevance=0.9,
+                extraction_reliability=0.9,
+                quoted_claim=original.excerpt,
+                uncertainty_reason="Synthetic test",
+            ),
+        )
+        press_event = scored_event.model_copy(
+            update={"id": coverage[2].id, "document": coverage[2], "processed_at": asof}
+        )
+        chart_only = assess(-0.25, asof, current, [press_event], reader.reference)
+        shadow = assess(
+            -0.25, asof, current, [scored_event, press_event], reader.reference, lambda *_: [3] * 25
+        )
+        assert chart_only["event"] is None
+        assert chart_only["suggested_target"] < 0
+        assert shadow["event"]["id"] == original.id
+        assert shadow["event"]["published_at"] == published.isoformat()
+        assert shadow["event"]["news_age_seconds"] == 110 * 60
+        assert shadow["event"]["post_publication_bps"] == pytest.approx((64600 / 65000 - 1) * 10000)
+        assert shadow["suggested_target"] == 0
+        assert shadow["priced_in_probability"] is None
+    finally:
+        reader.close()
+        writer.close()

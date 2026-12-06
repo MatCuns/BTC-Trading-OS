@@ -45,3 +45,31 @@ test('real backend state, navigation and accessible controls',async({page},info)
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
   await page.screenshot({path:`test-results/terminal-${info.project.name}.png`,fullPage:true});
 });
+
+test('news timeline shows one original with expandable coverage', async ({page}) => {
+  const document = {
+    published_at: '2026-12-05T09:00:00Z',
+    first_seen_at: '2026-12-05T09:03:00Z',
+    novelty: 'original',
+  };
+  const original = {...document, id: 'original', title: 'Original disclosure', source: 'openai', verified_source: true};
+  const media = [
+    {...document, id: 'press-a', title: 'First coverage', source: 'coindesk', verified_source: false},
+    {...document, id: 'press-b', title: 'Second coverage', source: 'decrypt', verified_source: false},
+  ];
+  await page.route('**/api/intelligence', route => route.fulfill({
+    json: {
+      status: 'ready',
+      mode: 'shadow',
+      recent_news: [...media, original],
+      news_stories: [{key: 'story', primary: original, documents: [...media, original], coverage_sources: ['coindesk', 'decrypt']}],
+    },
+  }));
+  await page.goto('/');
+  await page.getByRole('button', {name: 'Intelligence', exact: true}).click();
+  await expect(page.getByText('Original disclosure', {exact: true})).toHaveCount(1);
+  await expect(page.getByText('First coverage', {exact: true})).toBeHidden();
+  await page.getByText('Recent coverage from 2 outlets', {exact: true}).click();
+  await expect(page.getByText('First coverage', {exact: true})).toBeVisible();
+  await expect(page.getByText('Second coverage', {exact: true})).toBeVisible();
+});

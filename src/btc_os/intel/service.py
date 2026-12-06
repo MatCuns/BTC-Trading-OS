@@ -502,7 +502,7 @@ class Intelligence:
                 availability="delayed" if news else "unavailable",
                 score={"bullish": 1.0, "bearish": -1.0}.get(direction or "") if latest else None,
                 quality=quality,
-                evidence_count=len(news),
+                evidence_count=len({event.document.event_key for event in news}),
                 supporting_event_ids=[latest.id] if latest else [],
                 values={"source": latest.document.source} if latest else {},
             ),
@@ -512,11 +512,13 @@ class Intelligence:
         stamp = now()
         quote, buy, sell, count = self.market()
         raw_target = self.reference_target(quote, stamp)
-        doc_rows, event_rows = await asyncio.gather(
-            asyncio.to_thread(self.store.recent, "raw_documents", 15),
+        (doc_rows, stories), event_rows = await asyncio.gather(
+            asyncio.to_thread(self.store.news_timeline, stamp, 15),
             asyncio.to_thread(self.store.recent, "structured_events", 60),
         )
         events = [Event.model_validate(item) for item in event_rows]
+        visible_ids = {row["id"] for row in doc_rows}
+        visible_ids.update(story.primary.id for story in stories if story.primary is not None)
         shadow = await asyncio.to_thread(
             assess, raw_target, stamp, quote, events, self.store.reference, self.pre_event_returns
         )
@@ -600,7 +602,12 @@ class Intelligence:
         await asyncio.to_thread(self.store.save, "score_events", uuid.uuid4().hex, stamp, snapshot)
         self.snapshot = snapshot | {
             "recent_news": doc_rows,
-            "recent_events": [e.model_dump(mode="json") for e in events[:15]],
+            "news_stories": [story.model_dump(mode="json") for story in stories],
+            "recent_events": [
+                event.model_dump(mode="json")
+                for index, event in enumerate(events)
+                if event.processed_at <= stamp and (index < 15 or event.id in visible_ids)
+            ],
             "sources": [s.model_dump(mode="json") for s in self.health.records.values()],
         }
 

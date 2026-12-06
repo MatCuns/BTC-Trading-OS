@@ -12,7 +12,7 @@ La tabella seguente è la **lista di copertura finale**. I nuovi connettori devo
 
 Il 5 dicembre 2026 il parser R2 ha letto voci recenti con timestamp dai feed **CoinDesk**, **Decrypt** e **OpenAI**, incluso il comunicato congiunto OpenAI–Anthropic. Ha letto il feed avvisi di **Bitcoin Core** in replay alla data delle voci, dato che al momento della prova erano oltre la finestra di 24 ore. I primi tre feed sono configurati nel candidato. Il collaudo di continuità e latenza sullo Xeon resta aperto.
 
-Nel replay sintetico, un articolo riscritto su un altro dominio ha prodotto una chiave distinta. Il collaudo deve verificare il collegamento allo stesso evento e la conservazione del primo orario verificabile. L'identità dei documenti stampa è separata per testata, così una copia non può occupare l'identificativo della fonte primaria.
+L'identità dei documenti stampa è separata per testata. Quando l'estratto RSS contiene un solo link canonico verificabile a un documento primario già acquisito alla data della valutazione, la timeline associa la ripresa a quel documento. Riferimenti assenti, ambigui o incompatibili con l'ordine di pubblicazione restano voci separate.
 
 ## Copertura prevista
 
@@ -45,7 +45,7 @@ Il candidato supporta una whitelist di **fino a dieci ID**. X richiede token, co
 
 ### Conferma e diffusione dello stesso evento
 
-L'aggregazione tra testate deve conservare un evento con timestamp originale e una traccia per ciascuna fonte. Dieci articoli che citano lo stesso comunicato aggiungono copertura editoriale, soprattutto se arrivano in poco tempo. Una verifica autonoma o un documento che aggiunge fatti verificabili aumenta invece la solidità dell'evidenza. La copertura editoriale è una misura di diffusione da confrontare in replay con tempi e movimento del prezzo. Il suo conteggio da solo non genera un segnale direzionale.
+La timeline mostra l'originale e le riprese espandibili. Il contatore indica testate distinte nelle 15 osservazioni recenti e ogni ripresa conserva i propri orari. Dieci articoli che citano lo stesso comunicato aggiungono copertura editoriale. Una verifica autonoma o un documento con fatti nuovi può aumentare la solidità dell'evidenza. La classificazione delle conferme indipendenti e il valore predittivo della diffusione restano da verificare. La copertura stampa rimane in osservazione.
 
 ## Criterio di collaudo per il caso AI e crittografia
 

@@ -1,6 +1,7 @@
 import asyncio
 import os
 from datetime import timedelta
+from html import escape
 from unittest.mock import AsyncMock
 
 import httpx
@@ -20,8 +21,13 @@ from btc_os.intel.timing import assess
 FEED = Feed("example", "https://example.test/news.rss", ("example.test",))
 
 
-def rss(title, link="https://example.test/story", date="Sat, 05 Dec 2026 10:00:00 GMT"):
-    return f"<rss><channel><item><title>{title}</title><link>{link}</link><pubDate>{date}</pubDate><description>Known impact</description></item></channel></rss>".encode()
+def rss(
+    title,
+    link="https://example.test/story",
+    date="Sat, 05 Dec 2026 10:00:00 GMT",
+    description="Known impact",
+):
+    return f"<rss><channel><item><title>{title}</title><link>{link}</link><pubDate>{date}</pubDate><description>{escape(description)}</description></item></channel></rss>".encode()
 
 
 def test_feed_deduplicates_content_and_rejects_untrusted_publisher():
@@ -60,6 +66,30 @@ def test_press_coverage_preserves_each_outlet_and_the_primary_source():
     assert documents["openai"].verified_source
     assert not documents["coindesk"].verified_source
     assert not documents["decrypt"].verified_source
+
+
+def test_press_extracts_one_explicit_canonical_primary_reference():
+    stamp = now()
+    feed = next(feed for feed in RSS_FEEDS if feed.name == "decrypt")
+    target = "https://openai.com/index/joint-statement/"
+
+    def parse(description):
+        body = rss("Coverage", f"https://{feed.hosts[0]}/story", stamp.isoformat(), description)
+        return parse_feed(body, feed, stamp)[0]
+
+    first = parse('<a href="https://suspicious.test/source">Statement</a>')
+    linked = parse(f'<a href="{target}?utm_source=rss">Statement</a>')
+    duplicated = parse(
+        f'<a href="{target}">Statement</a> <a href="{target}?utm_medium=rss">Source</a>'
+    )
+    ambiguous = parse(
+        f'<a href="{target}">Statement</a> <a href="https://openai.com/index/other/">Other</a>'
+    )
+    assert first.primary_reference is None
+    assert linked.primary_reference == duplicated.primary_reference == target
+    assert ambiguous.primary_reference is None
+    assert linked.id != first.id
+    assert not linked.verified_source
 
 
 async def test_rss_failure_reports_http_status(tmp_path, monkeypatch):
@@ -163,6 +193,52 @@ def test_unconfirmed_press_does_not_change_the_shadow_target():
     )
     assert result["event"] is None
     assert result["suggested_target"] == -0.25
+
+
+@pytest.mark.parametrize(
+    ("direction", "target", "last"), [("bearish", -0.25, "64600"), ("bullish", 0.25, "65400")]
+)
+def test_shadow_replay_after_price_reaction(direction, target, last):
+    stamp = now()
+    current = quote(last, stamp=stamp)
+    original = event(stamp)
+    original = original.model_copy(
+        update={
+            "extraction": original.extraction.model_copy(
+                update={"directional_implication": direction}
+            )
+        }
+    )
+
+    def reference(_, cutoff, asof):
+        assert cutoff <= asof == stamp
+        # A later, distinct release appears after the initial repricing.
+        return quote(last if cutoff >= stamp - timedelta(minutes=35) else "65000", stamp=cutoff)
+
+    def volatility(*args):
+        return [3] * 25
+
+    without_news = assess(target, stamp, current, [], reference, volatility)
+    late = assess(target, stamp, current, [original], reference, volatility)
+    assert 0 < abs(without_news["suggested_target"]) < abs(target)
+    assert late["suggested_target"] == 0
+    assert late["event"]["priced_in_score"] == 1
+    assert late["event"]["news_age_seconds"] == 80 * 60
+    assert late["priced_in_probability"] is None
+
+    published = stamp - timedelta(minutes=4)
+    update = original.model_copy(
+        update={
+            "id": "new_fact",
+            "document": original.document.model_copy(
+                update={"id": "new_fact", "event_key": "new_fact", "published_at": published}
+            ),
+        }
+    )
+    fresh = assess(target, stamp, current, [original, update], reference, volatility)
+    assert fresh["event"]["id"] == update.id
+    assert fresh["event"]["priced_in_score"] == 0
+    assert fresh["suggested_target"] == without_news["suggested_target"]
 
 
 def test_microstructure_distinguishes_fixture_and_unknown():

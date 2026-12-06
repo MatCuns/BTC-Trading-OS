@@ -6,13 +6,14 @@ import re
 import xml.etree.ElementTree as ET
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
+from html.parser import HTMLParser
 from typing import Any, NamedTuple
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
 
 from btc_os.domain import now
-from btc_os.intel.models import Document, Extraction, SourceHealth
+from btc_os.intel.models import Document, Extraction, SourceHealth, news_event_key
 
 LIMIT = 1_000_000
 OLLAMA_URL = "http://127.0.0.1:11434"
@@ -45,6 +46,7 @@ RSS_FEEDS = (
     ),
     Feed("decrypt", "https://decrypt.co/feed", ("decrypt.co",), verified_source=False),
 )
+PRIMARY_RSS_HOSTS = tuple(host for feed in RSS_FEEDS if feed.verified_source for host in feed.hosts)
 TRACKING = {"fbclid", "gclid", "ref", "source"}
 
 
@@ -67,6 +69,19 @@ def canonical_link(url: str, hosts: tuple[str, ...]) -> str | None:
         return urlunsplit(("https", split.netloc.lower(), split.path, query, ""))[:1000]
     except ValueError:
         return None
+
+
+class PrimaryLinks(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.urls: set[str] = set()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag != "a":
+            return
+        for name, value in attrs:
+            if name == "href" and value and (link := canonical_link(value, PRIMARY_RSS_HOSTS)):
+                self.urls.add(link)
 
 
 def published_time(value: str, stamp: datetime) -> datetime | None:
@@ -100,19 +115,31 @@ def parse_feed(content: bytes, feed: Feed, stamp: datetime) -> list[Document]:
         title = normalize(fields.get("title", ""))[:240]
         if not url or not title:
             continue
-        excerpt = normalize(fields.get("description") or fields.get("summary") or "")[:1000]
+        summary = fields.get("description") or fields.get("summary") or ""
+        excerpt = normalize(summary)[:1000]
         published = published_time(fields.get("pubDate") or fields.get("published") or "", stamp)
         if published and stamp - published > timedelta(hours=24):
             continue
         identity = f"{title.casefold()}\n{excerpt.casefold()}"
+        primary_reference = None
         if not feed.verified_source:
             # Keep each outlet's coverage without consuming a matching primary document's ID.
             identity = f"{feed.name}\n{identity}"
+            links = PrimaryLinks()
+            try:
+                links.feed(summary)
+            except AssertionError:
+                # Malformed markup carries no trustworthy outbound reference.
+                links.urls.clear()
+            if len(links.urls) == 1:
+                primary_reference = next(iter(links.urls))
+                # Adding a source link to an unchanged excerpt is a new observation.
+                identity = f"{identity}\n{primary_reference}"
         fingerprint = hashlib.sha256(identity.encode()).hexdigest()
         candidates.append(
             Document(
                 id=fingerprint,
-                event_key=hashlib.sha256(url.encode()).hexdigest(),
+                event_key=news_event_key(url),
                 source=feed.name,
                 url=url,
                 title=title,
@@ -120,6 +147,7 @@ def parse_feed(content: bytes, feed: Feed, stamp: datetime) -> list[Document]:
                 published_at=published,
                 first_seen_at=stamp,
                 verified_source=feed.verified_source,
+                primary_reference=primary_reference,
             )
         )
     return candidates

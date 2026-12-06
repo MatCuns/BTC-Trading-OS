@@ -105,6 +105,8 @@ X resta disabilitato finché non sono impostati token locale, `BTC_INTEL_X_BUDGE
 
 La calibrazione offline si esegue con `.venv\Scripts\python.exe scripts\intelligence_calibration.py outcomes.jsonl`. Il JSONL richiede `timestamp`, `outcome_known_at`, `score` e `priced_in` booleano. Gli esiti si costruiscono da un orizzonte esplicito e dal movimento residuo al netto dei costi. Il report cronologico è di ricerca e non abilita automaticamente probabilità nel motore.
 
+Il candidato con timeline raggruppata usa la revisione SQL 0002. Conserva un dump prima del collaudo in blocco. Per tornare a un candidato precedente dopo aver acquisito riprese con riferimenti, usa il dump pre-aggiornamento ripristinato in un database isolato: il vecchio parser dei documenti potrebbe rifiutare i nuovi metadati.
+
 
 ### Overview e Markets del candidato R2
 

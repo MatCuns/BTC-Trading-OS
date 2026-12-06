@@ -1,3 +1,4 @@
+import hashlib
 from datetime import datetime
 from typing import Literal
 
@@ -24,6 +25,18 @@ class Document(Record):
     verified_source: bool
     revision: int = Field(default=0, ge=0)
     novelty: Literal["original", "revision_or_repost"] = "original"
+    primary_reference: str | None = None
+
+
+def news_event_key(url: str) -> str:
+    return hashlib.sha256(url.encode()).hexdigest()
+
+
+class NewsStory(Record):
+    key: str
+    primary: Document | None
+    documents: list[Document]
+    coverage_sources: list[str]
 
 
 class Extraction(Record):
