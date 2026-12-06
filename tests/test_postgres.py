@@ -332,5 +332,31 @@ def test_intelligence_stores_10k_documents_with_bounded_queue_reads():
         ]
         timeline, stories = store.news_timeline(stamp, 15)
         assert len(timeline) == len(stories) == 15
+        for minute in range(20):
+            point = stamp + timedelta(minutes=minute)
+            store.save(
+                "score_events",
+                f"volume-batch-{minute}",
+                point,
+                {
+                    "shadow": {"instrument": "SYNTHETIC-VOLUME"},
+                    "experts": [
+                        {
+                            "expert": "microstructure",
+                            "availability": "real_time",
+                            "values": {"trade_contracts": minute + 1},
+                        }
+                    ],
+                },
+            )
+        assert (
+            store.historical_trade_volume(
+                "SYNTHETIC-VOLUME", [stamp], stamp + timedelta(minutes=18)
+            )
+            == []
+        )
+        assert store.historical_trade_volume(
+            "SYNTHETIC-VOLUME", [stamp], stamp + timedelta(minutes=20)
+        ) == [10.5]
     finally:
         store.close()

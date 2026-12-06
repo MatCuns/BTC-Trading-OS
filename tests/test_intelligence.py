@@ -413,6 +413,24 @@ def test_macro_scoring_uses_latest_observable_inflation_surprise():
     assert macro_signal([release.model_copy(update={"revision": 1})], stamp).score is None
 
 
+def test_official_calendar_timestamps_follow_new_york_dst():
+    from datetime import UTC, datetime
+
+    from btc_os.intel.optional import bls_schedule
+
+    data = b"""BEGIN:VCALENDAR
+BEGIN:VEVENT
+DTSTART;TZID=US-Eastern:20261103T083000
+SUMMARY:Employment Situation
+END:VEVENT
+END:VCALENDAR
+"""
+    stamp = datetime(2026, 11, 3, 10, tzinfo=UTC)
+    assert bls_schedule(data, stamp) == [
+        (datetime(2026, 11, 3, 13, 30, tzinfo=UTC), "Employment Situation")
+    ]
+
+
 def test_paired_cross_asset_scoring_and_regime_breakdown():
     from datetime import date
     from math import exp
@@ -473,6 +491,42 @@ def test_unlinked_coverage_requires_unique_matching_facts():
         update={"excerpt": copy.excerpt + " The update identifies 12 affected products."}
     )
     assert coverage_match(newer, [primary]) is None
+
+
+def test_joint_cryptography_statement_remains_indeterminate_for_btc(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    from btc_os.intel.service import Intelligence
+
+    stamp = now()
+    item = event(stamp)
+    original = item.document.model_copy(
+        update={
+            "source": "openai",
+            "title": "OpenAI and Anthropic joint cryptography statement",
+            "excerpt": "A joint disclosure discusses research without naming Bitcoin.",
+        }
+    )
+    extraction = item.extraction.model_copy(
+        update={
+            "asset_scope": "unrelated",
+            "directional_implication": "uncertain",
+            "relevance": 0,
+        }
+    )
+    item = item.model_copy(update={"document": original, "extraction": extraction})
+    intel = Intelligence(
+        Settings(data_root=tmp_path, _env_file=None), lambda: (None, 0, 0, 0), AsyncMock()
+    )
+    reference = Mock()
+    monkeypatch.setattr(intel.store, "reference", reference)
+    try:
+        signals, eligible = intel.news_signals([item], stamp, quote(stamp=stamp))
+        assert not eligible
+        assert next(signal for signal in signals if signal.expert == "news").score is None
+        reference.assert_not_called()
+    finally:
+        intel.close()
 
 
 def test_social_filter_rejects_reposts_and_unconfirmed_sources():

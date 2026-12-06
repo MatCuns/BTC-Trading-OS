@@ -407,5 +407,36 @@ class IntelStore:
                 )
             }
 
+    def historical_trade_volume(
+        self, instrument: str, starts: Sequence[datetime], asof: datetime
+    ) -> list[float]:
+        if not starts:
+            return []
+        stmt = text("""
+            SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY trades)
+            FROM unnest(CAST(:starts AS timestamptz[])) AS period(start_at)
+            CROSS JOIN LATERAL (
+                SELECT DISTINCT ON (date_trunc('minute', s.timestamp))
+                    (expert -> 'values' ->> 'trade_contracts')::double precision AS trades
+                FROM intel.score_events s
+                CROSS JOIN LATERAL jsonb_array_elements(s.payload -> 'experts') AS item(expert)
+                WHERE s.timestamp >= start_at AND s.timestamp < start_at + interval '1 hour'
+                    AND s.timestamp <= :asof AND s.payload -> 'shadow' ->> 'instrument' = :instrument
+                    AND expert ->> 'expert' = 'microstructure'
+                    AND expert ->> 'availability' = 'real_time'
+                    AND (expert -> 'values' ->> 'trade_contracts') IS NOT NULL
+                ORDER BY date_trunc('minute', s.timestamp), s.timestamp, s.id
+            ) AS sample
+            GROUP BY start_at HAVING count(*) >= 20
+        """)
+        with self.engine.connect() as conn:
+            return [
+                float(value)
+                for value in conn.scalars(
+                    stmt, {"starts": list(starts), "asof": asof, "instrument": instrument}
+                )
+                if value is not None
+            ]
+
     def close(self) -> None:
         self.engine.dispose()

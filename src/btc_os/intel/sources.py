@@ -26,6 +26,7 @@ class Feed(NamedTuple):
     hosts: tuple[str, ...]
     verified_source: bool = True
     max_bytes: int = LIMIT
+    timeout_seconds: int = 12
 
 
 RSS_FEEDS = (
@@ -38,7 +39,13 @@ RSS_FEEDS = (
     Feed("ecb", "https://www.ecb.europa.eu/rss/press.html", ("www.ecb.europa.eu",)),
     Feed("bea", "https://www.bea.gov/news/rss", ("www.bea.gov",)),
     Feed("coinbase_status", "https://status.coinbase.com/history.rss", ("status.coinbase.com",)),
-    Feed("openai", "https://openai.com/news/rss.xml", ("openai.com",), max_bytes=2 * LIMIT),
+    Feed(
+        "openai",
+        "https://openai.com/news/rss.xml",
+        ("openai.com",),
+        max_bytes=2 * LIMIT,
+        timeout_seconds=20,
+    ),
     Feed("bitcoin_core", "https://bitcoincore.org/en/rss.xml", ("bitcoincore.org",)),
     Feed("boj", "https://www.boj.or.jp/en/rss/whatsnew.xml", ("www.boj.or.jp",)),
     Feed("ethereum_foundation", "https://blog.ethereum.org/en/feed.xml", ("blog.ethereum.org",)),
@@ -238,8 +245,14 @@ async def retrieve(
     headers: dict[str, str] | None = None,
     *,
     max_bytes: int = LIMIT,
+    timeout_seconds: int = 12,
 ) -> tuple[bytes | None, str | None]:
-    async with asyncio.timeout(12), client.stream("GET", url, headers=headers) as response:
+    async with (
+        asyncio.timeout(timeout_seconds),
+        client.stream(
+            "GET", url, headers=headers, timeout=httpx.Timeout(timeout_seconds, connect=5)
+        ) as response,
+    ):
         if response.status_code == 304:
             return None, response.headers.get("ETag")
         response.raise_for_status()

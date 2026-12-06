@@ -32,7 +32,7 @@ from btc_os.intel.context import (
 )
 from btc_os.intel.models import Event, Expert, Signal
 from btc_os.intel.optional import bls_schedule, macro_signal, read_macro, x_documents
-from btc_os.intel.profile import MarketProfile
+from btc_os.intel.profile import MarketProfile, historical_slots
 from btc_os.intel.research import Outcome, calibration_report, residual_move_bps
 from btc_os.intel.sources import (
     MODEL,
@@ -81,6 +81,7 @@ class Intelligence:
         self.advanced_market: dict[str, float] = {}
         self.previous_flow: tuple[str, float, float, int] | None = None
         self.flow_samples: deque[float] = deque(maxlen=60)
+        self.flow_profile: tuple[tuple[str, datetime], list[float]] | None = None
         self.local_strategy = ReferenceStrategy()
         self.last_quote: datetime | None = None
         self.strategy_instrument: str | None = None
@@ -108,6 +109,7 @@ class Intelligence:
                     feed.url,
                     {"If-None-Match": state.etag} if state.etag else None,
                     max_bytes=feed.max_bytes,
+                    timeout_seconds=feed.timeout_seconds,
                 )
                 if content is not None:
                     items = parse_feed(content, feed, now())
@@ -782,6 +784,22 @@ class Intelligence:
                 if len(self.flow_samples) >= 20 and (typical := median(self.flow_samples)) > 0:
                     micro.values["volume_vs_recent_median"] = volume / typical
                 self.flow_samples.append(volume)
+                if quote and profile.get("status") == "ready":
+                    key = (quote.inst_id, stamp.replace(minute=0, second=0, microsecond=0))
+                    if self.flow_profile is None or self.flow_profile[0] != key:
+                        weeks: list[float] = []
+                        with suppress(SQLAlchemyError):
+                            weeks = await asyncio.to_thread(
+                                self.store.historical_trade_volume,
+                                quote.inst_id,
+                                historical_slots(stamp),
+                                stamp,
+                            )
+                        self.flow_profile = (key, weeks)
+                    baseline = self.flow_profile[1]
+                    micro.values["weekly_volume_sample_weeks"] = len(baseline)
+                    if len(baseline) >= 3 and (typical := median(baseline)) > 0:
+                        micro.values["volume_vs_same_weekly_hour"] = volume / typical
                 if depth is not None and depth * micro.score < 0:
                     micro.quality /= 2
                     micro.values["reason"] = "trade flow and sampled depth disagree"
@@ -817,7 +835,12 @@ class Intelligence:
                 asof_utc=stamp,
                 expiry_utc=stamp + timedelta(minutes=1),
                 horizon="unknown",
-                availability="unavailable",
+                availability="disabled"
+                if expert == "cross_asset" and not self.config.intel_fred_key
+                else "unavailable",
+                values={"reason": "FRED opt-in disabled"}
+                if expert == "cross_asset" and not self.config.intel_fred_key
+                else {"reason": "no fresh eligible observations"},
             )
             for expert in EXPERTS
         ]
