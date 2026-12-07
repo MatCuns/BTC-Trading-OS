@@ -48,6 +48,7 @@ manifest = {
     "sha": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip(),
     "schema": "0002" if args.r2_candidate or args.r2_final_rc or args.r3_final else "0001",
     "environment": "INTERNAL_PAPER",
+    **({"live_enabled": False} if args.r3_final else {}),
 }
 with ZipFile(name, "w", ZIP_DEFLATED) as archive:
     for file in tracked:

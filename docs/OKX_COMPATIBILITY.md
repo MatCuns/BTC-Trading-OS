@@ -2,7 +2,7 @@
 
 ## Verifica DEMO R3
 
-Documentazione EEA ricontrollata il 7 dicembre 2026. La REST DEMO usa `https://eea.okx.com` e l'header `x-simulated-trading: 1`. Il WebSocket privato DEMO documentato è `wss://wseeapap.okx.com/ws/v5/private`. Il probe R3 usa solo GET per configurazione, strumenti del conto, saldo, posizioni e ordini pendenti. Firma anche la query string, lascia le chiavi sul PC e restituisce un esito redatto. Il test locale usa risposte simulate. Compatibilità dello strumento sul conto effettivo, WebSocket privato e ciclo ordini DEMO restano da verificare. [Guida ufficiale OKX EEA](https://my.okx.com/docs-v5/en/)
+Documentazione EEA ricontrollata il 7 dicembre 2026. La REST DEMO usa `https://eea.okx.com` e l'header `x-simulated-trading: 1`. Il WebSocket privato DEMO documentato è `wss://wseeapap.okx.com/ws/v5/private`. Il probe read-only R3 firma anche la query string e lascia le chiavi sul PC. Il percorso ordini richiede Futures/net mode e visibilità conto del prodotto lineare `FUTURES/xperp` selezionato. Usa aperture FOK con SL allegato, riduzioni IOC reduce-only, revoca di ordini noti, `GET` ordini/posizioni/algo e, su richiesta, iscrizione al canale ordini privato. OKX crea lo stop allegato dopo il fill completo. In caso di timeout, il journal interroga l'ID originale. Compatibilità dello strumento, verifica effettiva dello stop allegato, accesso WS e ciclo sul conto DEMO reale restano NOT TESTED. [Guida ufficiale OKX EEA](https://my.okx.com/docs-v5/en/)
 
 Verifica: **25 ottobre 2026**. Fonti ufficiali: [API EEA](https://my.okx.com/docs-v5/en/), [X-Perps Europe](https://www.okx.com/en-eu/x-perps).
 

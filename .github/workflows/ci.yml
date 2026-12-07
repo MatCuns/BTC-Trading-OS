@@ -1,4 +1,4 @@
-name: R1 quality and PAPER release
+name: BTC Quant OS quality and release
 on:
   pull_request:
   push:
@@ -106,15 +106,6 @@ jobs:
         with: {name: browser-evidence, path: 'frontend/test-results/'}
       - uses: actions/upload-artifact@v4
         with: {name: compiled-terminal, path: 'frontend/dist/'}
-      - name: Package R2 candidate for local acceptance
-        if: github.event_name == 'pull_request'
-        run: python scripts/build_release.py --r2-candidate
-      - uses: actions/upload-artifact@v4
-        if: github.event_name == 'pull_request'
-        with:
-          name: r2-windows-candidate
-          path: 'release/*r2-candidate.zip*'
-          if-no-files-found: error
 
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -126,6 +117,46 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: {name: compiled-terminal, path: frontend/dist}
+      - name: Package the verified R3 Windows release
+        run: python scripts/build_release.py --r3-final
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r3-final-windows
+          path: 'release/*v0.3.0-live-gated.zip*'
+          if-no-files-found: error
+      - name: Publish R3 Windows ZIP and checksum
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const {owner, repo} = context.repo;
+            const tag = 'v0.3.0-live-gated';
+            const zip = `BTC-Quant-OS-${tag}.zip`;
+            let release;
+            try {
+              release = (await github.rest.repos.getReleaseByTag({owner, repo, tag})).data;
+              if (!release.draft) {
+                core.info('Existing R3 release preserved.');
+                return;
+              }
+              if (release.target_commitish !== context.sha) throw Error('R3 draft targets a different commit');
+            } catch (e) {
+              if (e.status !== 404) throw e;
+              release = (await github.rest.repos.createRelease({owner, repo, tag_name: tag,
+                target_commitish: context.sha, name: 'BTC Quant OS · R3', draft: true,
+                body: 'Build Windows finale di R3 per il collaudo sullo Xeon. PAPER resta la modalità predefinita. ' +
+                  'Il percorso OKX DEMO è locale e separato. LIVE è disabilitato. Verifica lo SHA-256 e segui ' +
+                  `[START_HERE](https://github.com/${owner}/${repo}/blob/${context.sha}/docs/START_HERE.md).`
+              })).data;
+            }
+            for (const name of [zip, `${zip}.sha256`]) {
+              if (release.assets.some(asset => asset.name === name)) continue;
+              const data = fs.readFileSync(`release/${name}`);
+              await github.rest.repos.uploadReleaseAsset({owner, repo, release_id: release.id, name, data,
+                headers: {'content-type': 'application/octet-stream', 'content-length': data.length}});
+            }
+            await github.rest.repos.updateRelease({owner, repo, release_id: release.id,
+              draft: false, prerelease: false, make_latest: 'false'});
       - run: python scripts/build_release.py
       - name: Package cumulative R2 Final RC from verified main
         run: python scripts/build_release.py --r2-final-rc

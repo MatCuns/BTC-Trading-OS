@@ -20,10 +20,10 @@ Overview 1H legge fino a 60 chiusure al minuto osservate in PostgreSQL e le comp
 
 | Area | Stato in R3 | Condizione di chiusura |
 | --- | --- | --- |
-| News e composito | Implementati in branch | Test prima del prezzo, cronologia immutabile e controllo in UI. Campione reale da raccogliere in shadow. |
-| Retention tick | Implementata in branch | Test su PostgreSQL isolato, nessuna cancellazione sullo Xeon nel collaudo. |
-| Watchdog Windows | Implementato in branch | CI Windows, avvio senza login e ripresa controllata sullo Xeon. |
-| OKX EEA DEMO | Verifica read-only in branch | Verificare sul conto lo strumento. Completare adapter privato, test ordini DEMO, stato ordini e riconciliazione separata. |
-| LIVE e rischio | Gate di rilascio | Checklist [LIVE readiness](LIVE_READINESS.md), evidenza account e forward test, transizioni e protezioni esplicite. |
+| News e composito | Implementati | Test prima del prezzo, cronologia immutabile e controllo in UI. Campione reale da raccogliere in shadow. |
+| Retention tick | Implementata | Test su PostgreSQL isolato, nessuna cancellazione sullo Xeon nel collaudo. |
+| Watchdog Windows | Implementato | CI Windows, avvio senza login e ripresa controllata sullo Xeon. |
+| OKX EEA DEMO | Implementato in un percorso separato | Verifica automatica con trasporto OKX simulato e PostgreSQL isolato. Eseguire probe e ciclo sul conto DEMO effettivo. |
+| LIVE e rischio | LIVE disabilitato | Checklist [LIVE readiness](LIVE_READINESS.md), evidenza account e forward test. |
 
 Gli opt-in FRED, X, macro strutturata e filtro PAPER sperimentale restano da valutare separatamente. Le rilevazioni R2 non autorizzano ordini LIVE. Dopo chiusura dei punti software applicabili e CI sullo SHA esatto, integrare la PR e usare `python scripts/build_release.py --r3-final` dalla revisione verificata con frontend compilato. La build `v0.3.0-live-gated` va consegnata una sola volta allo Xeon con manifest e checksum. Le prove hardware e quelle su conto DEMO vanno dichiarate a parte.

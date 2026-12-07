@@ -123,6 +123,24 @@ class OkxDemoAdapter:
     environment_id = "OKX_DEMO"
     base_url = "https://eea.okx.com"
 
+    def websocket_login(self, timestamp: str) -> dict[str, Any]:
+        return {
+            "op": "login",
+            "args": [
+                {
+                    "apiKey": self.key.get_secret_value(),
+                    "passphrase": self.passphrase.get_secret_value(),
+                    "timestamp": timestamp,
+                    "sign": self.sign(timestamp + "GET/users/self/verify"),
+                }
+            ],
+        }
+
+    def sign(self, value: str) -> str:
+        return base64.b64encode(
+            hmac.digest(self.secret.get_secret_value().encode(), value.encode(), hashlib.sha256)
+        ).decode()
+
     def __init__(
         self,
         key: SecretStr,
@@ -136,7 +154,12 @@ class OkxDemoAdapter:
         self.read_only = read_only
 
     async def request(
-        self, method: str, path: str, data: dict[str, Any] | None = None
+        self,
+        method: str,
+        path: str,
+        data: dict[str, Any] | None = None,
+        *,
+        expires_at_ms: int | None = None,
     ) -> dict[str, Any]:
         allowed = {
             ("GET", "/api/v5/account/config"),
@@ -145,20 +168,17 @@ class OkxDemoAdapter:
             ("GET", "/api/v5/account/positions"),
             ("GET", "/api/v5/trade/order"),
             ("GET", "/api/v5/trade/orders-pending"),
+            ("GET", "/api/v5/trade/orders-algo-pending"),
+            ("GET", "/api/v5/trade/order-algo"),
             ("POST", "/api/v5/trade/order"),
+            ("POST", "/api/v5/trade/cancel-order"),
         }
         if (method, path) not in allowed or (self.read_only and method != "GET"):
             raise PermissionError("Unsupported demo operation")
         stamp = datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         body = json.dumps(data, separators=(",", ":")) if data and method == "POST" else ""
         query = "?" + urlencode(data) if data and method == "GET" else ""
-        signature = base64.b64encode(
-            hmac.new(
-                self.secret.get_secret_value().encode(),
-                (stamp + method + path + query + body).encode(),
-                hashlib.sha256,
-            ).digest()
-        ).decode()
+        signature = self.sign(stamp + method + path + query + body)
         response = await self.client.request(
             method,
             self.base_url + path + query,
@@ -170,6 +190,7 @@ class OkxDemoAdapter:
                 "OK-ACCESS-PASSPHRASE": self.passphrase.get_secret_value(),
                 "x-simulated-trading": "1",
                 "Content-Type": "application/json",
+                **({"expTime": str(expires_at_ms)} if expires_at_ms is not None else {}),
             },
             timeout=10,
             follow_redirects=False,
@@ -183,7 +204,15 @@ class OkxDemoAdapter:
                 if isinstance(code, str) and len(code) <= 6 and code.isascii() and code.isdecimal()
                 else "unknown"
             )
-            raise DemoRequestRejected(safe_code)
+            data_rows = result.get("data") if isinstance(result, dict) else None
+            order_result = (
+                data_rows[0]
+                if isinstance(data_rows, list)
+                and len(data_rows) == 1
+                and isinstance(data_rows[0], dict)
+                else None
+            )
+            raise DemoRequestRejected(safe_code, order_result)
         return result
 
     async def place(
@@ -209,6 +238,7 @@ class OkxDemoAdapter:
 
 
 class DemoRequestRejected(ValueError):
-    def __init__(self, code: str):
+    def __init__(self, code: str, order_result: dict[str, Any] | None = None):
         super().__init__("Demo API rejected request; inspect redacted local diagnostics")
         self.code = code
+        self.order_result = order_result

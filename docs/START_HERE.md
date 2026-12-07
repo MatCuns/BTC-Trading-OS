@@ -1,8 +1,15 @@
 # Matteo: inizia da qui
 
-**Sei al collaudo di R2 Intelligence in PAPER.** Hai già provato il core di R1 sullo Xeon, incluso il ripristino isolato di un backup. Sul candidato R2 hai visto quotazioni OKX e i primi eventi RSS. Ollama è installato e hai scelto Qwen3 1.7B Q4_K_M.
+## Collaudo della build R3 sullo Xeon
 
-## Unico collaudo da R2-Replay
+1. Scarica ZIP e checksum `v0.3.0-live-gated` dalla [release R3](https://github.com/MatCuns/BTC-Trading-OS/releases/tag/v0.3.0-live-gated). Confronta `Get-FileHash .\BTC-Quant-OS-v0.3.0-live-gated.zip -Algorithm SHA256` con il `.sha256`.
+2. Nella cartella R2, esegui `STOP_PAPER.bat`, `scripts\backup.ps1` e `scripts\restore_check.ps1`. Conserva la cartella e il dump. Estrai la build R3 in una cartella nuova, ad esempio `C:\BTC-Quant-OS-R3`, e copia solo `.env` da R2. PAPER riusa lo schema `0002`.
+3. Lascia Ollama e Storj operativi. Avvia `START_PAPER.bat` con kill switch inserito e Reference Strategy OFF. Esegui `scripts\verify_release.ps1` e controlla `LIVE DISABLED`, riconciliazione DB, feed, Intelligence e grafico 1H dopo aver riaperto il browser.
+4. Prova il watchdog Windows su una finestra di manutenzione e il percorso DEMO solo quando disponi di chiavi DEMO. Segui i [passi e il rollback R3](OPERATIONS.md#collaudo-r3-windows-e-okx-demo). L'istanza PostgreSQL PAPER conserva la revisione R2. La prova DEMO usa un database locale separato predisposto esplicitamente.
+
+Se R3 non parte, fermalo con `STOP_PAPER.bat` e avvia dalla cartella R2 conservata. Avvia una sola istanza PAPER per database.
+
+## Riferimento storico da R2-Replay
 
 1. Scarica lo ZIP e il file `.sha256` dalla [prerelease R2 Final RC](https://github.com/MatCuns/BTC-Trading-OS/releases/tag/v0.2.0-r2-final-rc1). Confronta `Get-FileHash .\BTC-Quant-OS-v0.2.0-r2-final-rc1.zip -Algorithm SHA256` con il valore del file `.sha256`.
 2. Nella cartella di **R2-Replay**, ferma l'app con `STOP_PAPER.bat`. Esegui il backup e controlla che sia leggibile. Conserva la cartella e annota il percorso del dump che il comando restituisce.

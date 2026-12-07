@@ -1,10 +1,19 @@
 # Procedura server — PAPER su Windows
 
-## Operazioni R3 in sviluppo
+## Collaudo R3 Windows e OKX DEMO
 
 - `scripts/watchdog.ps1 -Once` ispeziona il servizio e scrive un esito redatto. Il task `scripts/install_tasks.ps1 -Boot` richiede un account Windows con accesso alla stessa installazione e diritto di eseguire il task all'avvio. Il watchdog controlla ogni 30 secondi e prova a recuperare solo un processo PAPER gestito dopo tre controlli falliti e la verifica dello schema PostgreSQL. `STOP_PAPER.bat` lo mette in pausa. Un avvio manuale riprende la normale operatività. `scripts/install_tasks.ps1 -Boot -Remove` rimuove il task. Il collaudo a boot senza login va registrato sullo Xeon.
 - `scripts/prune_market.ps1` mostra l'età del tick più vecchio e il cutoff. `-Apply` richiede credenziali locali di manutenzione e applica un lotto fino a 10.000 righe. `-Batches` imposta fino a 12 lotti per invocazione. Verificare un backup prima di applicare. PostgreSQL normalmente riutilizza lo spazio dopo vacuum. La dimensione fisica del file può rimanere invariata. Vedere la [guida PostgreSQL](https://www.postgresql.org/docs/16/routine-vacuuming.html).
 - `scripts/check_okx_demo.ps1 -Instrument <ID>` interroga un conto DEMO regionale con chiavi DEMO Read inserite localmente. Restituisce visibilità dello strumento, possibilità di leggere il conto e conteggio di posizioni e ordini pendenti. Il controllo è read-only e l'esito sul conto effettivo richiede verifica locale.
+
+Il test ordini DEMO è un percorso locale separato. Predisporre esplicitamente un database PostgreSQL locale vuoto con nome che inizia per `btc_demo_`, di proprietà di un ruolo dedicato distinto da quello PAPER. Inserire localmente il suo URL (`postgresql+psycopg://…`) e le credenziali OKX **DEMO** Read/Trade senza permesso Withdraw. Il conto DEMO deve essere in Futures mode, net mode e consentire lo specifico BTC X-Perp in marginazione isolata.
+
+1. `scripts/demo_orders.ps1 -Action Init -Instrument <ID>` crea le tabelle nel database DEMO. Il comando rifiuta il database PAPER e le installazioni con schemi operativi esistenti.
+2. `scripts/demo_orders.ps1 -Action Status -Instrument <ID> -CheckStream` verifica saldo/posizioni e iscrizione al WS privato DEMO. Il journal usa REST come riferimento per i fill cumulativi, incluso dopo un riavvio. `-Remember` conserva sul PC le credenziali con DPAPI per l'utente Windows corrente. I segreti passano su stdin e il report esclude chiavi e ID conto.
+3. Per un'apertura esplicita, usa `-Action Open` con `-ClientId`, `-Side`, `-Quantity`, `-LimitPrice` e `-Stop`. Digita `OKX DEMO` nella conferma. L'ordine di apertura è FOK e include uno stop allegato. Usa la quantità minima del prodotto e un nuovo ID per ogni intenzione. Un timeout lascia l'ID nel journal. Rieseguire `Status` per riconciliare il comando, senza creare un secondo ID. La disponibilità del prodotto e la verifica dello stop sul conto sono parte del collaudo.
+4. `-Action Cancel -ClientId <ID_CANCEL> -TargetId <ID_ORDINE>` annulla un ordine DEMO noto e ancora attivo. `-Action Reduce` con `-ClientId`, `-Side`, `-Quantity` e `-LimitPrice` invia una riduzione IOC reduce-only della posizione osservata. Controlla quantità residua e stop dopo un fill parziale. Se la posizione è flat e resta un algo pendente, rimuovilo consapevolmente nell'interfaccia OKX DEMO prima di una nuova apertura.
+
+Se OKX o il ledger sono incoerenti, conserva il report redatto e gli ID degli ordini. La modalità PAPER continua sul proprio database. Per tornare alla build R2, ferma R3 dal suo BAT e riavvia dalla cartella R2 salvata. Lo schema PAPER è ancora `0002`. Il database DEMO resta separato.
 
 Per passare da R2-Replay al candidato cumulativo usa [START_HERE](START_HERE.md#unico-collaudo-da-r2-replay). Le istruzioni di prima installazione qui sotto si riferiscono alla release stabile R1.
 

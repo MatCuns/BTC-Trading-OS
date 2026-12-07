@@ -46,7 +46,9 @@ Dashboard solo 127.0.0.1:8765, accessibile attraverso il desktop remoto già sce
 
 ## R2 Intelligence
 
-### Sviluppo R3
+### Operazioni R3
+
+Il tool locale OKX DEMO usa un secondo database PostgreSQL con schema `okx_demo`, protetto da un advisory lock. Registra l'intento prima della richiesta, usa ID cliente stabili, riconcilia fill cumulativi e controlla separatamente le evidenze di stop. Il motore PAPER e le API web continuano a usare lo schema `0002` e non ricevono chiavi DEMO. L'adapter LIVE resta disabilitato.
 
 Il fattore News R3 aggrega le notizie primarie idonee in shadow con la formula documentata in [roadmap](R3_ROADMAP.md). Il movimento di mercato è una misura separata. Il buffer di valutazione registra una sola prima decisione disponibile per evento e strumento e conserva a parte l'esito a 30 minuti in `intel.score_events`. Le predizioni e gli esiti hanno chiavi distinte dalle snapshot e dalla calibrazione R2. La manutenzione facoltativa di `market.event` non coinvolge i ledger o i record Intelligence.
 

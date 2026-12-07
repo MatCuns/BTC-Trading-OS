@@ -1,10 +1,11 @@
 # Changelog
 
-## R3 Operations — in sviluppo
+## R3 Operations — v0.3.0-live-gated
 
 - Il fattore News di ricerca usa direzione, rilevanza e affidabilità prima della conferma del prezzo. La reazione osservata e gli esiti a 30 minuti dopo i costi sono visibili separatamente. La protezione PAPER sperimentale resta soggetta ai controlli R2 esistenti.
 - Anteprima read-only e manutenzione esplicita, limitata ai tick grezzi più vecchi di un anno. Nessuna migrazione di schema.
 - Watchdog PAPER su Windows con pausa dopo stop manuale, e verifica read-only di conto e prodotto OKX DEMO regionale.
+- Ciclo ordini OKX DEMO avviabile localmente, con conferma esplicita, ledger PostgreSQL separato, chiavi opzionalmente protette da DPAPI, stop allegato FOK, riconciliazione REST e prova del canale ordini privato.
 - Overview 1H combina osservazioni al minuto già salvate in PostgreSQL e tick recenti. I vuoti reali nel feed restano visibili nel grafico.
 
 ## R2 Intelligence — candidato
