@@ -1,6 +1,7 @@
 """Secret-free local diagnostics, bootstrap and PostgreSQL backup helpers."""
 
 import argparse
+import asyncio
 import json
 import os
 import secrets
@@ -9,6 +10,7 @@ import sys
 from pathlib import Path
 from urllib.parse import quote
 
+import httpx
 import psycopg
 from psycopg import sql
 from sqlalchemy import text
@@ -16,6 +18,8 @@ from sqlalchemy.engine import make_url
 
 from btc_os.config import Settings
 from btc_os.domain import now
+from btc_os.okx_demo import DemoCredentials, DemoProbeRejected, DemoReadOnly
+from btc_os.retention import prune_market_quotes
 from btc_os.storage import PostgresStore
 
 
@@ -356,11 +360,16 @@ def main() -> None:
             "restore-drill",
             "migrate-intel",
             "archive",
+            "prune-market",
+            "check-okx-demo",
         ],
     )
     parser.add_argument("--executable", default="pg_dump")
     parser.add_argument("--archive", type=Path)
     parser.add_argument("--prepare-r2", action="store_true")
+    parser.add_argument("--apply", action="store_true", help="Apply the market-only retention")
+    parser.add_argument("--batches", type=int, default=1)
+    parser.add_argument("--instrument", type=str)
     args = parser.parse_args()
     try:
         if args.command == "db-setup":
@@ -371,11 +380,39 @@ def main() -> None:
         if args.command == "migrate-intel":
             migrate_intelligence()
             return
+        if args.command == "check-okx-demo":
+            instrument = args.instrument or Settings().instrument_id
+            if not instrument:
+                raise ValueError("An explicit OKX EEA instrument ID is required")
+            credentials = DemoCredentials.model_validate_json(input())
+            print(json.dumps(asyncio.run(okx_demo_report(instrument, credentials))))
+            return
         if args.command == "restore-drill":
             restore_drill(args.executable, args.archive, prepare_r2=args.prepare_r2)
             return
         if args.command in {"backup", "restore-check"}:
             backup(args.executable, args.command == "restore-check", args.archive)
+            return
+        if args.command == "prune-market":
+            url = make_url(Settings().database_url.get_secret_value())
+            if args.apply:
+                if url.host not in {"127.0.0.1", "localhost"}:
+                    raise ValueError("Market retention apply requires a local database")
+                data = json.loads(input())
+                if data["admin"] == url.username:
+                    raise ValueError("Use an independent maintenance user")
+                url = url.set(username=data["admin"], password=data["password"])
+            maintenance = PostgresStore(url.render_as_string(hide_password=False))
+            try:
+                print(
+                    json.dumps(
+                        prune_market_quotes(
+                            maintenance.engine, apply=args.apply, batches=args.batches
+                        )
+                    )
+                )
+            finally:
+                maintenance.close()
             return
         store = PostgresStore(Settings().database_url.get_secret_value())
         store.ping()
@@ -408,6 +445,9 @@ def main() -> None:
                 }
             )
         )
+    except DemoProbeRejected as exc:
+        print(json.dumps({"ok": False, "environment_id": "OKX_DEMO", "reason": str(exc)}))
+        raise SystemExit(1) from None
     except Exception as exc:
         # No DB exception text: drivers can embed credentials or connection strings.
         print(
@@ -420,6 +460,11 @@ def main() -> None:
             )
         )
         raise SystemExit(1) from None
+
+
+async def okx_demo_report(instrument: str, credentials: DemoCredentials) -> dict[str, object]:
+    async with httpx.AsyncClient(trust_env=False) as client:
+        return await DemoReadOnly(client, credentials).probe(instrument)
 
 
 if __name__ == "__main__":

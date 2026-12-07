@@ -381,6 +381,56 @@ class IntelStore:
         with self.engine.connect() as conn:
             return list(conn.scalars(stmt))
 
+    def save_news_predictions(self, stamp: datetime, predictions: list[dict[str, Any]]) -> None:
+        scores = tables["score_events"]
+        rows = [
+            {
+                "id": "news-prediction:" + row["instrument"] + ":" + row["event_id"],
+                "timestamp": stamp,
+                "payload": row,
+            }
+            for row in predictions
+        ]
+        with self.engine.begin() as conn:
+            conn.execute(insert(scores).values(rows).on_conflict_do_nothing())
+
+    def pending_news_predictions(
+        self, instrument: str, asof: datetime, horizon: timedelta
+    ) -> list[tuple[str, dict[str, Any]]]:
+        from sqlalchemy import func
+
+        scores = tables["score_events"]
+        outcomes = scores.alias("news_outcome")
+        key = func.substring(scores.c.id, len("news-prediction:") + 1)
+        stmt = (
+            select(key, scores.c.payload)
+            .select_from(scores.outerjoin(outcomes, outcomes.c.id == "news-outcome:" + key))
+            .where(
+                scores.c.id.like("news-prediction:%"),
+                scores.c.timestamp.between(asof - timedelta(days=7), asof - horizon),
+                scores.c.payload["instrument"].astext == instrument,
+                outcomes.c.id.is_(None),
+            )
+            .order_by(scores.c.timestamp.desc(), scores.c.id)
+            .limit(30)
+        )
+        with self.engine.connect() as conn:
+            return [(str(row[0]), row[1]) for row in conn.execute(stmt)]
+
+    def news_prediction_results(self, instrument: str) -> list[float]:
+        scores = tables["score_events"]
+        stmt = (
+            select(scores.c.payload["residual_bps"].astext)
+            .where(
+                scores.c.id.like("news-outcome:%"),
+                scores.c.payload["instrument"].astext == instrument,
+            )
+            .order_by(scores.c.timestamp.desc(), scores.c.id)
+            .limit(1000)
+        )
+        with self.engine.connect() as conn:
+            return [float(value) for value in conn.scalars(stmt)]
+
     def database_size(self) -> int | None:
         with self.engine.connect() as conn:
             size = conn.scalar(text("SELECT pg_database_size(current_database())"))

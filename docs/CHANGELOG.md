@@ -1,5 +1,11 @@
 # Changelog
 
+## R3 Operations — in sviluppo
+
+- Il fattore News di ricerca usa direzione, rilevanza e affidabilità prima della conferma del prezzo. La reazione osservata e gli esiti a 30 minuti dopo i costi sono visibili separatamente. La protezione PAPER sperimentale resta soggetta ai controlli R2 esistenti.
+- Anteprima read-only e manutenzione esplicita, limitata ai tick grezzi più vecchi di un anno. Nessuna migrazione di schema.
+- Watchdog PAPER su Windows con pausa dopo stop manuale, e verifica read-only di conto e prodotto OKX DEMO regionale.
+
 ## R2 Intelligence — candidato
 - Completati percorsi direzionali condizionali per i sei factor, con score netto ponderato per copertura e astensione esplicita. Aggiunti BLS API e calendario, BoJ, Bitcoin Core, Ethereum Foundation e SEC.
 - Timeline con associazione prudente per concordanza di fatti, testo e tempi. L'incertezza dell'estrazione è visibile e la diffusione resta fuori dallo score.

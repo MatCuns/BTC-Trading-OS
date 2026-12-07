@@ -1,5 +1,11 @@
 # Procedura server — PAPER su Windows
 
+## Operazioni R3 in sviluppo
+
+- `scripts/watchdog.ps1 -Once` ispeziona il servizio e scrive un esito redatto. Il task `scripts/install_tasks.ps1 -Boot` richiede un account Windows con accesso alla stessa installazione e diritto di eseguire il task all'avvio. Il watchdog controlla ogni 30 secondi e prova a recuperare solo un processo PAPER gestito dopo tre controlli falliti e la verifica dello schema PostgreSQL. `STOP_PAPER.bat` lo mette in pausa. Un avvio manuale riprende la normale operatività. `scripts/install_tasks.ps1 -Boot -Remove` rimuove il task. Il collaudo a boot senza login va registrato sullo Xeon.
+- `scripts/prune_market.ps1` mostra l'età del tick più vecchio e il cutoff. `-Apply` richiede credenziali locali di manutenzione e applica un lotto fino a 10.000 righe. `-Batches` imposta fino a 12 lotti per invocazione. Verificare un backup prima di applicare. PostgreSQL normalmente riutilizza lo spazio dopo vacuum. La dimensione fisica del file può rimanere invariata. Vedere la [guida PostgreSQL](https://www.postgresql.org/docs/16/routine-vacuuming.html).
+- `scripts/check_okx_demo.ps1 -Instrument <ID>` interroga un conto DEMO regionale con chiavi DEMO Read inserite localmente. Restituisce visibilità dello strumento, possibilità di leggere il conto e conteggio di posizioni e ordini pendenti. Il controllo è read-only e l'esito sul conto effettivo richiede verifica locale.
+
 Per passare da R2-Replay al candidato cumulativo usa [START_HERE](START_HERE.md#unico-collaudo-da-r2-replay). Le istruzioni di prima installazione qui sotto si riferiscono alla release stabile R1.
 
 ## Prima installazione: ingresso unico

@@ -114,6 +114,10 @@ def directional_scores(signals: list[Signal], stamp: datetime) -> dict[str, Any]
                 "effective_weight": round(effective, 5),
                 "contribution": round(contribution, 5) if contribution is not None else None,
                 "evidence_count": signal.evidence_count,
+                "model_version": signal.model_version,
+                "expected_direction": signal.values.get("expected_direction"),
+                "observed_move_bps": signal.values.get("observed_move_bps"),
+                "reason": signal.values.get("reason"),
             }
         )
     return {

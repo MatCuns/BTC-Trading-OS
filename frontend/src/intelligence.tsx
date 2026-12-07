@@ -35,6 +35,7 @@ type Intel = {
     regime?: Record<string, string>;
     composite_score?: number | null;
     coverage?: number;
+    news_validation?: {status: string; n: number; positive_after_costs?: number; horizon_minutes?: number};
     calibration?: {status: string; n: number; brier?: number; baseline_brier?: number;
         reliability?: {score_bin: number; predicted: number; observed: number; n: number}[]};
     sources?: {source: string; state: string; errors: number; successes: number; detail: string}[];
@@ -108,6 +109,7 @@ export function Intelligence() {
             <p>{label(document.source)}{document.verified_source === false && ' · Unconfirmed coverage'} · {label(document.novelty)} · Published {timestamp(document.published_at)} · Observed {timestamp(document.first_seen_at)}</p>
             {event && <p>{event.extraction?.directional_implication ?? event.status} · Analyzed {timestamp(event.processed_at)}</p>}
             {event?.extraction?.uncertainty_reason && <p>{event.extraction.uncertainty_reason}</p>}
+            {event?.extraction?.quoted_claim && <blockquote>{event.extraction.quoted_claim}</blockquote>}
         </div>;
     };
 
@@ -179,6 +181,8 @@ export function Intelligence() {
             <div className="panel-heading"><strong>Model quality and source health</strong></div>
             <div className="details">
                 <div><span>Calibration sample</span><code>{state.calibration?.n ?? 0} · {label(state.calibration?.status ?? 'unknown')}</code></div>
+                {state.news_validation && <div><span>News directional outcomes ({state.news_validation.horizon_minutes ?? 30} min)</span>
+                    <code>{state.news_validation.n ? `${state.news_validation.positive_after_costs} / ${state.news_validation.n} positive after costs` : 'Insufficient observations'}</code></div>}
                 {Object.entries(state.inputs ?? {}).map(([key, value]) => <div key={key}><span>{label(key)}</span><code>{label(value)}</code></div>)}
                 {state.sources?.map(source => <div key={source.source}><span>{label(source.source)} · {source.state}</span>
                     <code>{label(source.detail)} · {source.errors}/{source.errors + source.successes} calls failed</code></div>)}

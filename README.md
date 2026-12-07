@@ -6,7 +6,7 @@
   <a href="docs/START_HERE.md"><strong>Start here</strong></a> ·
   <a href="docs/STATUS.md"><strong>Project status</strong></a> ·
   <a href="docs/ARCHITECTURE.md"><strong>Architecture</strong></a> ·
-  <a href="docs/prompts/02_R2_INTELLIGENCE.md"><strong>R2 roadmap</strong></a>
+  <a href="docs/R3_ROADMAP.md"><strong>R3 roadmap</strong></a>
 </p>
 
 <p align="center">
@@ -68,7 +68,7 @@ R2 writes its suggested target and reasoning to the audit trail. The determinist
 | **Foundation** | Repository identity, documentation, handoff and autonomous development instructions | Available |
 | **R1 · Paper core** | Live public feed, internal broker, ledger, risk controls, first UI and guided Windows setup | Published as `v0.1.0-paper`; core checks passed on the Windows server |
 | **R2 · Intelligence** | Optional local AI, collectors, shadow scores, weekly market profiles and research views | Model selected; PAPER integration, news coverage and calibration open |
-| **R3 · Operations** | Recovery, reconciliation, verified regional adapter and explicit live-readiness gates | Planned |
+| **R3 · Operations** | Anticipatory News in shadow, Windows recovery, OKX DEMO and live-readiness gates | In development · [roadmap and evidence](docs/R3_ROADMAP.md) |
 
 Development agents are authorized to implement, verify and merge their own requested changes. Passing applicable checks is required; a merge does not automatically deploy software to the server or activate real-money trading.
 

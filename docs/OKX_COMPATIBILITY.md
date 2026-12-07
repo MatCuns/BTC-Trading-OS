@@ -1,5 +1,9 @@
 # Compatibilità OKX EEA — R1
 
+## Verifica DEMO R3
+
+Documentazione EEA ricontrollata il 7 dicembre 2026. La REST DEMO usa `https://eea.okx.com` e l'header `x-simulated-trading: 1`. Il WebSocket privato DEMO documentato è `wss://wseeapap.okx.com/ws/v5/private`. Il probe R3 usa solo GET per configurazione, strumenti del conto, saldo, posizioni e ordini pendenti. Firma anche la query string, lascia le chiavi sul PC e restituisce un esito redatto. Il test locale usa risposte simulate. Compatibilità dello strumento sul conto effettivo, WebSocket privato e ciclo ordini DEMO restano da verificare. [Guida ufficiale OKX EEA](https://my.okx.com/docs-v5/en/)
+
 Verifica: **25 ottobre 2026**. Fonti ufficiali: [API EEA](https://my.okx.com/docs-v5/en/), [X-Perps Europe](https://www.okx.com/en-eu/x-perps).
 
 ## Evidenza pubblica e limiti
