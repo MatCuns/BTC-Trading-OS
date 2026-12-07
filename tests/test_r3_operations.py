@@ -1,3 +1,5 @@
+import base64
+import hmac
 import os
 from datetime import timedelta
 
@@ -8,7 +10,7 @@ from sqlalchemy import text
 
 from btc_os.domain import now
 from btc_os.intel.store import IntelStore
-from btc_os.okx_demo import DemoCredentials, DemoProbeRejected, DemoReadOnly, signature
+from btc_os.okx_demo import DemoCredentials, DemoProbeRejected, DemoReadOnly
 from btc_os.retention import prune_market_quotes
 from btc_os.storage import PostgresStore
 
@@ -29,10 +31,10 @@ async def test_okx_demo_probe_sends_only_signed_test_requests():
     def handle(request):
         assert request.url.host == "eea.okx.com" and request.method == "GET"
         assert request.headers["x-simulated-trading"] == "1"
-        assert request.headers["OK-ACCESS-SIGN"] == signature(
-            credentials.secret,
-            request.headers["OK-ACCESS-TIMESTAMP"],
-            request.url.raw_path.decode(),
+        message = request.headers["OK-ACCESS-TIMESTAMP"].encode() + b"GET" + request.url.raw_path
+        assert (
+            request.headers["OK-ACCESS-SIGN"]
+            == base64.b64encode(hmac.digest(b"local-fixture", message, "sha256")).decode()
         )
         return httpx.Response(200, json={"code": "0", "data": replies[request.url.path]})
 
@@ -122,5 +124,41 @@ def test_first_news_prediction_stays_immutable_and_waits_for_its_horizon():
             conn.execute(
                 text("DELETE FROM intel.score_events WHERE payload->>'instrument' = :inst"),
                 {"inst": inst},
+            )
+        store.close()
+
+
+@pytest.mark.skipif(
+    not os.environ.get("BTC_TEST_DATABASE_URL"), reason="Isolated PostgreSQL required"
+)
+def test_hour_marks_use_observed_closes_and_preserve_missing_minutes():
+    store = PostgresStore(os.environ["BTC_TEST_DATABASE_URL"])
+    inst = "R3-HOUR-MARKS-CI"
+    end = now().replace(second=0, microsecond=0)
+    try:
+        marks = [
+            (190, "123", end),
+            (100, "125", end),
+            (95, "999", end + timedelta(seconds=1)),
+            (20, "124", end),
+        ]
+        for seconds, price, seen in marks:
+            store.event(
+                quote(price, stamp=end - timedelta(seconds=seconds)).model_copy(
+                    update={"inst_id": inst, "ingest_time": seen}
+                )
+            )
+        context = quote(stamp=end).model_copy(update={"inst_id": inst})
+        observed = store.hour_marks(context, end, end)
+        assert [mark["price"] for mark in observed] == ["123", "125", "124"]
+        from datetime import datetime
+
+        assert datetime.fromisoformat(observed[1]["timestamp"]) - datetime.fromisoformat(
+            observed[0]["timestamp"]
+        ) == timedelta(minutes=2)
+    finally:
+        with store.engine.begin() as conn:
+            conn.execute(
+                text("DELETE FROM market.event WHERE payload->>'inst_id' = :inst"), {"inst": inst}
             )
         store.close()

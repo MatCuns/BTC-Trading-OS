@@ -124,20 +124,30 @@ class OkxDemoAdapter:
     base_url = "https://eea.okx.com"
 
     def __init__(
-        self, key: SecretStr, secret: SecretStr, passphrase: SecretStr, client: httpx.AsyncClient
+        self,
+        key: SecretStr,
+        secret: SecretStr,
+        passphrase: SecretStr,
+        client: httpx.AsyncClient,
+        *,
+        read_only: bool = False,
     ):
         self.key, self.secret, self.passphrase, self.client = key, secret, passphrase, client
+        self.read_only = read_only
 
     async def request(
         self, method: str, path: str, data: dict[str, Any] | None = None
     ) -> dict[str, Any]:
         allowed = {
+            ("GET", "/api/v5/account/config"),
             ("GET", "/api/v5/account/instruments"),
             ("GET", "/api/v5/account/balance"),
+            ("GET", "/api/v5/account/positions"),
             ("GET", "/api/v5/trade/order"),
+            ("GET", "/api/v5/trade/orders-pending"),
             ("POST", "/api/v5/trade/order"),
         }
-        if (method, path) not in allowed:
+        if (method, path) not in allowed or (self.read_only and method != "GET"):
             raise PermissionError("Unsupported demo operation")
         stamp = datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         body = json.dumps(data, separators=(",", ":")) if data and method == "POST" else ""
@@ -162,11 +172,18 @@ class OkxDemoAdapter:
                 "Content-Type": "application/json",
             },
             timeout=10,
+            follow_redirects=False,
         )
         response.raise_for_status()
         result: dict[str, Any] = response.json()
-        if result.get("code") != "0":
-            raise ValueError("Demo API rejected request; inspect redacted local diagnostics")
+        if not isinstance(result, dict) or result.get("code") != "0":
+            code = result.get("code") if isinstance(result, dict) else None
+            safe_code = (
+                code
+                if isinstance(code, str) and len(code) <= 6 and code.isascii() and code.isdecimal()
+                else "unknown"
+            )
+            raise DemoRequestRejected(safe_code)
         return result
 
     async def place(
@@ -189,3 +206,9 @@ class OkxDemoAdapter:
                 "reduceOnly": order.reduce_only,
             },
         )
+
+
+class DemoRequestRejected(ValueError):
+    def __init__(self, code: str):
+        super().__init__("Demo API rejected request; inspect redacted local diagnostics")
+        self.code = code

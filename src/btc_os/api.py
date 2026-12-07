@@ -133,6 +133,19 @@ def create_app(
     async def intel_state() -> dict[str, Any]:
         return intelligence.snapshot if intelligence else {"mode": "shadow", "status": "disabled"}
 
+    @app.get("/api/market/hour")
+    async def market_hour() -> dict[str, Any]:
+        quote = engine.quote
+        if not quote or not isinstance(storage, PostgresStore):
+            return {"status": "waiting", "points": []}
+        stamp = now()
+        end = stamp.replace(second=0, microsecond=0)
+        try:
+            points = await asyncio.to_thread(storage.hour_marks, quote, end, stamp)
+        except SQLAlchemyError:
+            return {"status": "unavailable", "points": [], "instrument": quote.inst_id}
+        return {"status": "ready", "points": points, "instrument": quote.inst_id}
+
     @app.get("/api/intelligence/overview")
     async def intel_overview() -> dict[str, Any]:
         instrument = engine.ledger.instrument

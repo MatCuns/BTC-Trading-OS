@@ -17,15 +17,26 @@ candidate.add_argument(
     action="store_true",
     help="Package the verified R2 hardware acceptance candidate",
 )
+candidate.add_argument(
+    "--r3-final", action="store_true", help="Package the reviewed R3 live-gated release"
+)
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
 output = root / "release"
 output.mkdir(exist_ok=True)
 version = (
-    "v0.2.0-r2-final-rc1"
+    "v0.3.0-live-gated"
+    if args.r3_final
+    else "v0.2.0-r2-final-rc1"
     if args.r2_final_rc
-    else ("v0.2.0-r2-candidate" if args.r2_candidate else "v0.1.0-paper")
+    else "v0.2.0-r2-candidate"
+    if args.r2_candidate
+    else "v0.1.0-paper"
 )
+if args.r3_final and subprocess.check_output(
+    ["git", "status", "--porcelain", "--untracked-files=no"], cwd=root
+):
+    raise SystemExit("Package R3 from a clean checkout of the reviewed commit.")
 filename = f"BTC-Quant-OS-{version}.zip"
 name = output / filename
 tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=root).decode().split("\0")
@@ -35,7 +46,7 @@ if not (compiled / "index.html").is_file():
 manifest = {
     "version": version,
     "sha": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip(),
-    "schema": "0002" if args.r2_candidate or args.r2_final_rc else "0001",
+    "schema": "0002" if args.r2_candidate or args.r2_final_rc or args.r3_final else "0001",
     "environment": "INTERNAL_PAPER",
 }
 with ZipFile(name, "w", ZIP_DEFLATED) as archive:

@@ -1,5 +1,6 @@
 import hashlib
 import json
+from datetime import datetime
 from typing import Any, Protocol
 
 from sqlalchemy import (
@@ -114,6 +115,28 @@ class PostgresStore:
         with self.engine.connect() as conn:
             conn.execute(text("select 1"))
         return True
+
+    def hour_marks(self, quote: Quote, end: datetime, asof: datetime) -> list[dict[str, str]]:
+        stmt = text("""
+            SELECT close_at AS timestamp, mark.price
+            FROM generate_series(CAST(:end AS timestamptz) - interval '59 minutes',
+                CAST(:end AS timestamptz), interval '1 minute') AS bucket(close_at)
+            CROSS JOIN LATERAL (
+                SELECT timestamp, payload ->> 'last' AS price FROM market.event
+                WHERE timestamp >= close_at - interval '1 minute' AND timestamp < close_at
+                    AND ingest_time <= :asof AND source = :source AND payload ->> 'inst_id' = :inst_id
+                ORDER BY timestamp DESC, ingest_time, dedupe_hash LIMIT 1
+            ) AS mark
+            ORDER BY close_at
+        """)
+        with self.engine.connect() as conn:
+            return [
+                {"timestamp": row.timestamp.isoformat(), "price": str(row.price)}
+                for row in conn.execute(
+                    stmt,
+                    {"end": end, "asof": asof, "source": quote.source, "inst_id": quote.inst_id},
+                )
+            ]
 
     def load(self) -> Ledger | None:
         with self.engine.connect() as conn:

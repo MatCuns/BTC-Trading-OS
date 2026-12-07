@@ -16,6 +16,8 @@ Lo storico R2 mantiene il suo significato. R3 mostra il movimento osservato sepa
 
 Il profilo storico usa tick di fino a 12 settimane. Le verifiche a breve usano 24 ore più i riferimenti precedenti, oppure fino a sette giorni per recuperare esiti pendenti. La manutenzione di R3 conserva almeno un anno di `market.event` e lascia lo schema `0002` al suo posto. Anteprima come predefinito e cancellazione solo su invocazione esplicita dal server. Ledger, audit, news e score restano fuori da questa manutenzione.
 
+Overview 1H legge fino a 60 chiusure al minuto osservate in PostgreSQL e le completa con i tick recenti in memoria. Questa vista non dipende dal tempo di apertura del browser. Modello di equity e ordini restano sui percorsi PAPER esistenti.
+
 | Area | Stato in R3 | Condizione di chiusura |
 | --- | --- | --- |
 | News e composito | Implementati in branch | Test prima del prezzo, cronologia immutabile e controllo in UI. Campione reale da raccogliere in shadow. |
@@ -24,4 +26,4 @@ Il profilo storico usa tick di fino a 12 settimane. Le verifiche a breve usano 2
 | OKX EEA DEMO | Verifica read-only in branch | Verificare sul conto lo strumento. Completare adapter privato, test ordini DEMO, stato ordini e riconciliazione separata. |
 | LIVE e rischio | Gate di rilascio | Checklist [LIVE readiness](LIVE_READINESS.md), evidenza account e forward test, transizioni e protezioni esplicite. |
 
-Gli opt-in FRED, X, macro strutturata e filtro PAPER sperimentale restano da valutare separatamente. Le rilevazioni R2 non autorizzano ordini LIVE. Merge e build finale dopo chiusura dei punti software applicabili e CI sullo SHA esatto. Le prove hardware sullo Xeon e quelle su conto DEMO vanno dichiarate a parte.
+Gli opt-in FRED, X, macro strutturata e filtro PAPER sperimentale restano da valutare separatamente. Le rilevazioni R2 non autorizzano ordini LIVE. Dopo chiusura dei punti software applicabili e CI sullo SHA esatto, integrare la PR e usare `python scripts/build_release.py --r3-final` dalla revisione verificata con frontend compilato. La build `v0.3.0-live-gated` va consegnata una sola volta allo Xeon con manifest e checksum. Le prove hardware e quelle su conto DEMO vanno dichiarate a parte.
