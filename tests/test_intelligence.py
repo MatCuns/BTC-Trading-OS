@@ -529,6 +529,62 @@ def test_joint_cryptography_statement_remains_indeterminate_for_btc(tmp_path, mo
         intel.close()
 
 
+@pytest.mark.parametrize("direction, expected", [("bullish", 1), ("bearish", -1)])
+def test_expected_news_changes_composite_before_price_moves(
+    tmp_path, monkeypatch, direction, expected
+):
+    from unittest.mock import Mock
+
+    from btc_os.intel.context import directional_scores
+    from btc_os.intel.service import Intelligence
+
+    stamp = now()
+    item = event(stamp)
+    item.extraction.directional_implication = direction
+    midpoint = quote(stamp=stamp).model_copy(update={"source": "OKX_EEA_PUBLIC"})
+    intel = Intelligence(
+        Settings(data_root=tmp_path, _env_file=None), lambda: (None, 0, 0, 0), AsyncMock()
+    )
+    try:
+        reference = Mock(return_value=midpoint)
+        monkeypatch.setattr(intel.store, "reference", reference)
+        for market_quote in [midpoint, None]:
+            signals, confirmed = intel.news_signals([item], stamp, market_quote)
+            result = directional_scores(signals, stamp)
+            baseline = directional_scores(signals[:1], stamp)
+            assert signals[1].values["expected_direction"] == direction
+            assert signals[1].values["observed_move_bps"] == (0 if market_quote else None)
+            assert signals[1].score == pytest.approx(expected * 0.9)
+            assert result["coverage"] > baseline["coverage"]
+            assert expected * result["coverage_adjusted_net"] > 0
+            assert not confirmed
+    finally:
+        intel.close()
+
+
+def test_news_opposing_claims_offset_and_reposts_add_no_pressure(tmp_path):
+    from btc_os.intel.service import Intelligence
+
+    stamp = now()
+    one = event(stamp)
+    two = one.model_copy(deep=True, update={"id": "second"})
+    two.document.event_key = "second"
+    two.extraction.directional_implication = "bullish"
+    repeat = two.model_copy(deep=True, update={"id": "repost"})
+    repeat.document.novelty = "revision_or_repost"
+    intel = Intelligence(
+        Settings(data_root=tmp_path, _env_file=None), lambda: (None, 0, 0, 0), AsyncMock()
+    )
+    try:
+        signals, _ = intel.news_signals([two, repeat, one], stamp, None)
+        news = signals[1]
+        assert news.score is None and news.quality == 0
+        assert news.evidence_count == 2
+        assert news.values["reason"] == "opposing directional claims offset"
+    finally:
+        intel.close()
+
+
 def test_social_filter_rejects_reposts_and_unconfirmed_sources():
     from btc_os.intel.optional import parse_x_rows
 

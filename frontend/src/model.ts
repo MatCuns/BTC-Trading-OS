@@ -1,4 +1,6 @@
 export type Row = Record<string, unknown>;
+export type MarketMark = {timestamp: string; price: string};
+export type ChartMark = MarketMark & {equity?: string | null};
 export interface State {
   environment_id: 'INTERNAL_PAPER'; live_enabled: false;
   instrument: {inst_id:string; source:string; settle_ccy:string; contract_btc:string; expiry:string|null}|null;
@@ -18,5 +20,13 @@ export function rangeHistory(history:State['history'], range:string):State['hist
   if(!newest) return [];
   const cutoff = Date.parse(newest.timestamp)-seconds*1000;
   return history.filter(x=>Date.parse(x.timestamp)>=cutoff);
+}
+export function hourHistory(historical: MarketMark[], ticks: State['history']): MarketMark[] {
+  const firstTick = ticks.length ? Date.parse(ticks[0].timestamp) : Infinity;
+  const candidates = [...historical.filter(mark => Date.parse(mark.timestamp) < firstTick), ...ticks];
+  const latest = candidates.at(-1);
+  if (!latest) return [];
+  const cutoff = Date.parse(latest.timestamp) - 3_600_000;
+  return candidates.filter(mark => Date.parse(mark.timestamp) >= cutoff);
 }
 export const rowsFor = (state:State, page:string):Row[] => page==='Orders'?state.orders:page==='Positions'?(Number(state.account.quantity)!==0?[{instrument:state.instrument?.inst_id,...state.account,unrealized_pnl:state.unrealized_pnl}]:[]):page==='Analytics'?state.fills:state.decisions;

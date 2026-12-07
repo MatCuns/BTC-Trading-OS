@@ -1,5 +1,9 @@
 # MASTER PROMPT C — RELEASE R3: Production-grade Windows Operations, Safe Live Gate, Audit & Recovery
 
+## Decisioni del 7 dicembre 2026
+
+Usa le [evidenze del soak R2 e la roadmap](../R3_ROADMAP.md). Il composito di ricerca deve includere il giudizio News anticipatorio prima della reazione del prezzo. Mantieni reazione osservata e risultati direzionali a 30 minuti come misure separate. Dimostra con fixture positive, negative, incerte e senza quotazione che il prezzo non abilita lo score. Mantieni la protezione PAPER sperimentale dietro il gate esistente. Conserva schema e istanza del database PAPER. La retention di questa fase riguarda soltanto `market.event` oltre un anno, con anteprima e applicazione manuale a lotti. Nessuna cancellazione in fase di installazione o di collaudo. Rimanda partizioni e cambi di schema per la retention. Pubblica una sola build finale da provare sullo Xeon dopo la chiusura del software e dei controlli applicabili.
+
 
 ## Mandato operativo autonomo (vale per questa release)
 Repository canonico: https://github.com/MatCuns/BTC-Trading-OS. Branch stabile: main.

@@ -1,12 +1,12 @@
 # Stato del progetto
 
-Aggiornato il 6 dicembre 2026. La fase attuale è **R2 Intelligence in collaudo PAPER**. Il primo collaudo Ollama sullo Xeon riguarda R2-Replay. R1 `v0.1.0-paper` è la release stabile. Vedi la [matrice R2 e i gate del candidato](ACCEPTANCE.md#tracciabilità-r2).
+Aggiornato il 7 dicembre 2026. Lo Xeon ha completato il soak di 26 ore di **R2 Final RC in PAPER**. Il software **R3 Operations** è destinato a un unico collaudo Windows con `v0.3.0-live-gated`. R1 `v0.1.0-paper` resta la release stabile già collaudata. Vedi [evidenze e roadmap R3](R3_ROADMAP.md), [gate R2](ACCEPTANCE.md#tracciabilità-r2) e [collaudo R3](START_HERE.md#collaudo-della-build-r3-sullo-xeon).
 
 | Fase | Stato | Evidenza |
 | --- | --- | --- |
 | R1 PAPER | Release pubblicata; collaudo del core sullo Xeon eseguito | Avvio, quotazioni OKX, ordini simulati, inversione, riavvio e restore isolato confermati il 5 dicembre. Dettagli in [ACCEPTANCE](ACCEPTANCE.md). |
 | R2 Intelligence | Modello scelto; collaudo PAPER in corso | Quotazioni OKX, dashboard R2 e primi eventi RSS osservati. Ollama installato e Qwen3 selezionato con il benchmark locale. Modifiche in [PR #7](https://github.com/MatCuns/BTC-Trading-OS/pull/7), [PR #8](https://github.com/MatCuns/BTC-Trading-OS/pull/8) e piano fonti in [PR #10](https://github.com/MatCuns/BTC-Trading-OS/pull/10). |
-| R3 Operations | Pianificata | Recovery unattended, verifiche DEMO e gate operativi LIVE. [Roadmap R3](prompts/03_R3_OPERATIONS.md). |
+| R3 Operations | Software implementato, collaudo Xeon e conto DEMO aperti | News anticipatorie in shadow, grafico 1H, controllo Windows, retention manuale e ordini OKX DEMO separati. [Roadmap R3](R3_ROADMAP.md). |
 
 ## Implementato
 

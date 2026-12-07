@@ -47,6 +47,8 @@ Registra versione, data, esito locale e prove ancora aperte. Per il candidato R2
 
 ### Collaudo finale sullo Xeon
 
+L'osservazione R2 del 6–7 dicembre 2026 ha coperto 26 ore e 312 campioni con database riconciliato, feed stabile, Ollama attivo e margine di risorse. Evidenza riassunta in [roadmap R3](R3_ROADMAP.md#baseline-verificata-sul-server). La fascia USA finale, la calibrazione e i controlli R3 sul server restano aperti.
+
 | Verifica | PASS atteso | Evidenza da riportare |
 | --- | --- | --- |
 | Avvio e ledger | Checksum uguale, manifest atteso, salute DB e riconciliazione vere, PAPER con LIVE off, kill switch inserito e Reference Strategy OFF. | Manifest, report redatto e conferma che storico e ledger sono disponibili. |

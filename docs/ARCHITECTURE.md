@@ -46,6 +46,12 @@ Dashboard solo 127.0.0.1:8765, accessibile attraverso il desktop remoto già sce
 
 ## R2 Intelligence
 
+### Operazioni R3
+
+Il tool locale OKX DEMO usa un secondo database PostgreSQL con schema `okx_demo`, protetto da un advisory lock. Registra l'intento prima della richiesta, usa ID cliente stabili, riconcilia fill cumulativi e controlla separatamente le evidenze di stop. Il motore PAPER e le API web continuano a usare lo schema `0002` e non ricevono chiavi DEMO. L'adapter LIVE resta disabilitato.
+
+Il fattore News R3 aggrega le notizie primarie idonee in shadow con la formula documentata in [roadmap](R3_ROADMAP.md). Il movimento di mercato è una misura separata. Il buffer di valutazione registra una sola prima decisione disponibile per evento e strumento e conserva a parte l'esito a 30 minuti in `intel.score_events`. Le predizioni e gli esiti hanno chiavi distinte dalle snapshot e dalla calibrazione R2. La manutenzione facoltativa di `market.event` non coinvolge i ledger o i record Intelligence.
+
 Il task asincrono opt-in dell'API legge quote e contatori pubblici, senza accesso alle operazioni del broker. Collector RSS, worker Ollama seriale e scorer separati operano con timeout, backoff e batch limitati. L'intelligence usa un pool SQL dedicato e lo schema `intel` creato dalla migrazione 0002. Le tabelle raw/structured/score sono append-only per il ruolo di applicazione; solo la tabella source_health ammette aggiornamenti per stato e quota X.
 
 Lo scorer valuta una copia della ReferenceStrategy su campioni al minuto e registra target grezzo e target suggerito. Confronta il prezzo con riferimenti storici dello stesso strumento anteriori alla soglia temporale, usando solo dati acquisiti all'istante della valutazione. Tratta l'età della news e l'estensione del mercato separatamente. Una news priva di timestamp originale o conferma di fonte non entra nel filtro. Le voci stampa sono osservazioni per testata, con identificativi distinti dalle fonti primarie e senza peso per lo scorer. La deduplica esatta opera sui testi delle fonti primarie e all'interno di ciascuna testata. Le revisioni con lo stesso URL canonico conservano il timestamp originale finché la novità materiale non è verificata. L'endpoint `/api/intelligence` restituisce una snapshot limitata; il ledger PAPER e il broker non leggono questo endpoint o lo scorer.

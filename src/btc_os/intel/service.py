@@ -88,6 +88,7 @@ class Intelligence:
         self.model_identity = MODEL
         self.model_checked_at: datetime | None = None
         self.calibration: dict[str, Any] = {"status": "insufficient_observations", "n": 0}
+        self.news_validation: dict[str, Any] = {"status": "insufficient_observations", "n": 0}
         self.calibration_instrument: str | None = None
         self.calibration_checked_at: datetime | None = None
         self.last_extraction_ms: float | None = None
@@ -606,21 +607,36 @@ class Intelligence:
             and event.processed_at <= stamp < event.expires_at
             and event.document.verified_source
             and event.document.published_at is not None
-            and event.document.published_at <= event.document.first_seen_at
+            and event.document.published_at <= event.document.first_seen_at <= event.processed_at
         ]
-        news = [
-            event
-            for event in valid
-            if event.extraction
-            and event.extraction.event_type != "macro"
-            and event.extraction.asset_scope != "unrelated"
-            and event.extraction.relevance >= 0.5
-            and event.extraction.extraction_reliability >= 0.5
-            and event.extraction.directional_implication in {"bullish", "bearish"}
-        ]
-        latest = next(iter(news), None)
-        quality = 0.0
-        score = None
+        by_claim: dict[str, Event] = {}
+        relevant_uncertain = 0
+        for event in sorted(valid, key=lambda event: (event.processed_at, event.id)):
+            extraction = event.extraction
+            if (
+                not extraction
+                or event.document.novelty != "original"
+                or extraction.event_type == "macro"
+                or extraction.asset_scope == "unrelated"
+                or min(extraction.relevance, extraction.extraction_reliability) < 0.5
+            ):
+                continue
+            if extraction.directional_implication not in {"bullish", "bearish"}:
+                relevant_uncertain += 1
+                continue
+            by_claim.setdefault(event.document.event_key, event)
+        news = list(by_claim.values())
+        latest = news[-1] if news else None
+        signed = []
+        reliabilities = []
+        for event in news:
+            if extraction := event.extraction:
+                direction = 1 if extraction.directional_implication == "bullish" else -1
+                signed.append(direction * extraction.relevance)
+                reliabilities.append(extraction.extraction_reliability)
+        net = math.fsum(signed) / len(signed) if signed else 0.0
+        score = net if abs(net) > 1e-9 else None
+        quality = math.fsum(reliabilities) / (2 * len(reliabilities)) if score is not None else 0.0
         move = None
         confirmed: list[Event] = []
         if (
@@ -631,7 +647,9 @@ class Intelligence:
             and quote.source == "OKX_EEA_PUBLIC"
             and 0 <= (stamp - quote.timestamp).total_seconds() <= 10
         ):
-            release = self.store.reference(quote, latest.document.published_at, stamp)
+            release = None
+            with suppress(SQLAlchemyError):
+                release = self.store.reference(quote, latest.document.published_at, stamp)
             if release:
                 move = float((quote.last / release.last - 1) * 10_000)
                 spread = float(20_000 * (quote.ask - quote.bid) / (quote.ask + quote.bid))
@@ -640,10 +658,6 @@ class Intelligence:
                 )
                 direction = 1 if latest.extraction.directional_implication == "bullish" else -1
                 if direction * move > threshold:
-                    score = math.tanh(move / threshold) if threshold else float(direction)
-                    quality = min(
-                        0.5, latest.extraction.relevance, latest.extraction.extraction_reliability
-                    )
                     confirmed.append(latest)
         macro = [
             event for event in valid if event.extraction and event.extraction.event_type == "macro"
@@ -668,24 +682,64 @@ class Intelligence:
             Signal(
                 expert="news",
                 asof_utc=latest.processed_at if latest else stamp,
-                expiry_utc=latest.expires_at if latest else stamp + timedelta(minutes=5),
+                expiry_utc=min(event.expires_at for event in news)
+                if news
+                else stamp + timedelta(minutes=5),
                 horizon="event",
-                availability="delayed" if news else "unavailable",
+                model_version="r3-expected-news-1",
+                availability="delayed" if news or relevant_uncertain else "unavailable",
                 score=score,
                 quality=quality,
-                evidence_count=len({event.document.event_key for event in news}),
-                supporting_event_ids=[latest.id] if latest else [],
+                evidence_count=len(news),
+                supporting_event_ids=[event.id for event in news],
                 values={
                     "source": latest.document.source if latest else None,
                     "observed_move_bps": move,
-                    "reason": "verified claim and aligned market move"
-                    if confirmed
-                    else "no corroborated directional move"
+                    "observed_move_event_id": latest.id if latest else None,
+                    "expected_direction": "bullish"
+                    if net > 1e-9
+                    else "bearish"
+                    if net < -1e-9
+                    else "uncertain",
+                    "reason": "expected impact of eligible verified claims"
+                    if score is not None
+                    else "opposing directional claims offset"
                     if news
+                    else "relevant claims without a directional judgment"
+                    if relevant_uncertain
                     else "no eligible verified claim",
                 },
             ),
         ], confirmed
+
+    def news_forward_results(self, quote: Quote, stamp: datetime) -> dict[str, Any]:
+        horizon = timedelta(minutes=30)
+        for key, row in self.store.pending_news_predictions(quote.inst_id, stamp, horizon):
+            end = datetime.fromisoformat(row["asof_utc"]) + horizon
+            exit_ = self.store.reference(quote, end, end)
+            if not exit_ or end - exit_.timestamp > timedelta(seconds=60):
+                continue
+            entry = Quote.model_validate(row["quote"])
+            movement = residual_move_bps(entry, exit_, row["direction"], row["friction_bps"])
+            self.store.save(
+                "score_events",
+                "news-outcome:" + key,
+                end,
+                {
+                    "instrument": quote.inst_id,
+                    "event_id": row["event_id"],
+                    "prediction_at": row["asof_utc"],
+                    "outcome_known_at": end.isoformat(),
+                    "residual_bps": movement,
+                },
+            )
+        outcomes = self.store.news_prediction_results(quote.inst_id)
+        return {
+            "status": "observed" if outcomes else "insufficient_observations",
+            "n": len(outcomes),
+            "positive_after_costs": sum(item > 0 for item in outcomes),
+            "horizon_minutes": 30,
+        }
 
     def evaluate_outcomes(self, quote: Quote, stamp: datetime) -> dict[str, Any]:
         horizon = timedelta(minutes=30)
@@ -733,6 +787,35 @@ class Intelligence:
         )
         events = [Event.model_validate(item) for item in event_rows]
         news_signals, confirmed = await asyncio.to_thread(self.news_signals, events, stamp, quote)
+        if (
+            quote
+            and quote.source == "OKX_EEA_PUBLIC"
+            and 0 <= (stamp - quote.timestamp).total_seconds() <= 10
+        ):
+            candidate_ids = set(news_signals[1].supporting_event_ids)
+            predictions = []
+            for event in events:
+                if event.id in candidate_ids and (extraction := event.extraction):
+                    predictions.append(
+                        {
+                            "event_id": event.id,
+                            "processed_at": event.processed_at.isoformat(),
+                            "asof_utc": stamp.isoformat(),
+                            "instrument": quote.inst_id,
+                            "direction": 1
+                            if extraction.directional_implication == "bullish"
+                            else -1,
+                            "quote": quote.model_dump(mode="json"),
+                            "friction_bps": 2
+                            * (
+                                float(self.config.taker_fee) * 10_000
+                                + float(self.config.slippage_bps)
+                            ),
+                        }
+                    )
+            if predictions:
+                with suppress(SQLAlchemyError):
+                    await asyncio.to_thread(self.store.save_news_predictions, stamp, predictions)
         visible_ids = {row["id"] for row in doc_rows}
         visible_ids.update(story.primary.id for story in stories if story.primary is not None)
         shadow = await asyncio.to_thread(
@@ -872,6 +955,10 @@ class Intelligence:
                 self.calibration = await asyncio.to_thread(self.evaluate_outcomes, quote, stamp)
             except (SQLAlchemyError, ValueError):
                 self.calibration = {"status": "unavailable", "n": 0}
+            with suppress(SQLAlchemyError, ValueError):
+                self.news_validation = await asyncio.to_thread(
+                    self.news_forward_results, quote, stamp
+                )
             with suppress(SQLAlchemyError):
                 self.database_bytes = await asyncio.to_thread(self.store.database_size)
         snapshot = {
@@ -886,6 +973,7 @@ class Intelligence:
             "signals": directional,
             "market_profile": profile,
             "calibration": self.calibration,
+            "news_validation": self.news_validation,
             "runtime_metrics": {
                 "last_valid_extraction_ms": self.last_extraction_ms,
                 "queue_sample_max_8": self.queue_sample,

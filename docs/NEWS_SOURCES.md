@@ -1,5 +1,7 @@
 # Fonti news di BTC Quant OS
 
+In R3, il giudizio delle fonti primarie valide può entrare nello score atteso News prima della reazione del prezzo. Le riprese di stampa mantengono provenienza e ruolo di contesto. Vedi [calcolo e prove R3](R3_ROADMAP.md#news-anticipatorie).
+
 Registro della copertura prevista per R2 Intelligence e per il sistema finale. La priorità è l'impatto su Bitcoin. Le notizie sull'ecosistema crypto o sull'AI entrano nel contesto quando riguardano il mercato BTC, la liquidità, la custodia, la regolamentazione o la sicurezza dei protocolli.
 
 ## Cosa legge il candidato R2
