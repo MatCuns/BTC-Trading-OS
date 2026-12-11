@@ -8,9 +8,11 @@ Il candidato R2 `v0.2.0-r2-final-rc1` (`a85731d5efbea52221d5b349c2a12533dabf0d9a
 
 ## News anticipatorie
 
-Il composito di ricerca usa il giudizio disponibile al prossimo ciclo di scoring anche a prezzo fermo. Ammette fatti nuovi con fonte verificata, date coerenti, estrazione validata, direzione e rilevanza per BTC. `bullish` vale `+relevance`, `bearish` vale `-relevance`. Ogni fatto qualificato entra una volta. Si fa la media degli impatti con segno e la qualità è metà della media dell'affidabilità delle estrazioni ammesse. Il peso base News è 20%. `uncertain`, `neutral`, fonti non corroborate e riprese prive di fatti nuovi non producono spinta. Indicazioni opposte si compensano e un pareggio non aggiunge copertura.
+Il composito di ricerca usa il giudizio disponibile al prossimo ciclo di scoring anche a prezzo fermo. Ammette articoli originali ancora validi con date coerenti, estrazione validata, direzione e rilevanza per BTC. La fonte primaria ha moltiplicatore 1, CoinDesk e Decrypt hanno moltiplicatore 0,5 sui loro domini RSS autorizzati. Per la stampa basta una fonte idonea. `bullish` vale `+relevance × moltiplicatore` e `bearish` vale `-relevance × moltiplicatore`. Lo score è la media degli impatti con segno e la qualità è metà della media delle affidabilità moltiplicate per il coefficiente della fonte. Il peso base News è 20%. `uncertain` e `neutral` non producono spinta. Indicazioni opposte si compensano e un pareggio non aggiunge copertura.
 
-Lo storico R2 mantiene il suo significato. R3 mostra il movimento osservato separatamente e registra la prima quotazione eleggibile presente al momento dello score per valutare l'esito dopo 30 minuti, inclusi spread, fee e slippage. Gli esiti direzionali non sono probabilità calibrate. Il peso News agisce sul composito di ricerca e la conferma di prezzo resta disponibile per la protezione PAPER sperimentale già prevista da R2.
+Lo score conta una volta gli articoli identici e preferisce una primaria idonea alle riprese riconosciute tramite link esplicito o concordanza di fatti. Fatti ulteriori richiedono un documento originale distinto. Le evidenze News riportano i conteggi delle fonti primarie e della stampa.
+
+Lo storico R2 mantiene il suo significato. R3 mostra il movimento osservato separatamente e registra la prima quotazione eleggibile presente al momento dello score per valutare l'esito dopo 30 minuti, inclusi spread, fee e slippage. Gli esiti direzionali non sono probabilità calibrate. Il peso News agisce sul composito di ricerca. La protezione PAPER sperimentale di R2 usa la conferma di prezzo delle fonti primarie.
 
 ## Dati e operatività
 

@@ -59,6 +59,11 @@ RSS_FEEDS = (
     Feed("decrypt", "https://decrypt.co/feed", ("decrypt.co",), verified_source=False),
 )
 PRIMARY_RSS_HOSTS = tuple(host for feed in RSS_FEEDS if feed.verified_source for host in feed.hosts)
+PRESS_NEWS_HOSTS = {
+    feed.name: feed.hosts
+    for feed in RSS_FEEDS
+    if not feed.verified_source and feed.name in {"coindesk", "decrypt"}
+}
 TRACKING = {"fbclid", "gclid", "ref", "source"}
 
 
@@ -181,7 +186,7 @@ def parse_feed(content: bytes, feed: Feed, stamp: datetime) -> list[Document]:
 def coverage_match(report: Document, originals: list[Document]) -> Document | None:
     if (
         report.ambiguous_reference
-        or report.source not in {"coindesk", "decrypt"}
+        or report.source not in PRESS_NEWS_HOSTS
         or not report.published_at
     ):
         return None

@@ -1,12 +1,12 @@
 # Fonti news di BTC Quant OS
 
-In R3, il giudizio delle fonti primarie valide può entrare nello score atteso News prima della reazione del prezzo. Le riprese di stampa mantengono provenienza e ruolo di contesto. Vedi [calcolo e prove R3](R3_ROADMAP.md#news-anticipatorie).
+In R3, il giudizio di una fonte primaria o di una testata autorizzata può entrare nello score atteso News prima della reazione del prezzo. La stampa entra con peso ridotto. Vedi [calcolo e prove R3](R3_ROADMAP.md#news-anticipatorie).
 
 Registro della copertura prevista per R2 Intelligence e per il sistema finale. La priorità è l'impatto su Bitcoin. Le notizie sull'ecosistema crypto o sull'AI entrano nel contesto quando riguardano il mercato BTC, la liquidità, la custodia, la regolamentazione o la sicurezza dei protocolli.
 
 ## Cosa legge il candidato R2
 
-Con Intelligence attiva e feed OKX sono configurati **Federal Reserve, BLS, BEA, BCE, Coinbase Status, OpenAI News, CoinDesk e Decrypt**. Coinbase Status copre lo stato operativo del servizio e OpenAI News è il canale primario di OpenAI. Le voci CoinDesk e Decrypt conservano la provenienza di ciascuna testata e compaiono come `Unconfirmed coverage` nella timeline. Qwen classifica anche queste voci quando l'estrazione locale è attiva. Le voci stampa restano escluse dai fattori news e macro e dal filtro di timing finché manca una conferma.
+Con Intelligence attiva e feed OKX sono configurati **Federal Reserve, BLS, BEA, BCE, Coinbase Status, OpenAI News, CoinDesk e Decrypt**. Coinbase Status copre lo stato operativo del servizio e OpenAI News è il canale primario di OpenAI. Le voci CoinDesk e Decrypt conservano la provenienza di ciascuna testata e compaiono come `Unconfirmed coverage` nella timeline. Qwen classifica anche queste voci quando l'estrazione locale è attiva. Un singolo articolo originale idoneo di queste due testate può contribuire al fattore News in shadow. Il fattore macro e il filtro di timing usano fonti primarie.
 
 Il candidato aggiunge i feed ufficiali [BoJ](https://www.boj.or.jp/en/rss/whatsnew.xml), [Bitcoin Core](https://bitcoincore.org/en/rss.xml), [Ethereum Foundation](https://blog.ethereum.org/en/feed.xml) e [SEC](https://www.sec.gov/news/pressreleases.rss). Probe pubblici dalla rete di sviluppo hanno restituito XML. L'API [BLS v1](https://www.bls.gov/developers/) e il [calendario BLS](https://www.bls.gov/help/hlpiCAL.htm) sono letti ogni sei ore con salute separata. Il calendario indica appuntamenti, l'API periodi osservati. La RSS BLS può ricevere 403 sullo Xeon. OpenAI ha restituito un archivio di circa 881 kB e un altro probe è scaduto. Il limite dedicato è 2 MB in 20 secondi. Gli altri RSS restano a 1 MB in 12 secondi, con massimo 25 voci per risposta e finestra di 24 ore.
 
@@ -51,7 +51,7 @@ Il candidato supporta una whitelist di **fino a dieci ID**. X richiede token, co
 
 ### Conferma e diffusione dello stesso evento
 
-La timeline mostra l'originale e le riprese espandibili. Il contatore indica testate distinte nelle 15 osservazioni recenti e ogni ripresa conserva i propri orari. Dieci articoli che citano lo stesso comunicato aggiungono copertura editoriale. Una verifica autonoma o un documento con fatti nuovi può aumentare la solidità dell'evidenza. La classificazione delle conferme indipendenti e il valore predittivo della diffusione restano da verificare. La copertura stampa rimane in osservazione.
+La timeline mostra l'originale e le riprese espandibili. Il contatore indica testate distinte nelle 15 osservazioni recenti e ogni ripresa conserva i propri orari. Dieci articoli che citano lo stesso comunicato aggiungono copertura editoriale. Nello score atteso, un fatto primario direzionale idoneo assorbe le riprese riconosciute. Articoli di testate diverse con titolo ed estratto identici contano una volta. La classificazione delle conferme indipendenti e il valore predittivo della diffusione restano da verificare.
 
 ## Criterio di collaudo per il caso AI e crittografia
 

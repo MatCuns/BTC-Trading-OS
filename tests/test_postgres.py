@@ -197,14 +197,15 @@ def test_linked_news_replay_uses_the_original_and_point_in_time_prices():
     original_url = "https://openai.com/index/replay-synthetic"
 
     def press(source, slug, first_seen, publication):
-        article_url = f"https://{source}.test/{slug}"
+        host = "www.coindesk.com" if source == "coindesk" else "decrypt.co"
+        article_url = f"https://{host}/{slug}"
         return Document(
             id=f"linked-replay-{slug}",
             event_key=news_event_key(article_url),
             source=source,
             url=article_url,
             title=slug,
-            excerpt="Synthetic coverage",
+            excerpt="A Bitcoin service suspended deposits",
             published_at=published + timedelta(minutes=publication),
             first_seen_at=published + timedelta(minutes=first_seen),
             verified_source=False,
@@ -282,6 +283,15 @@ def test_linked_news_replay_uses_the_original_and_point_in_time_prices():
         press_event = scored_event.model_copy(
             update={"id": coverage[2].id, "document": coverage[2], "processed_at": asof}
         )
+        early_event = press_event.model_copy(
+            update={
+                "id": early_coverage.id,
+                "document": early_coverage,
+                "processed_at": published + timedelta(minutes=93),
+            }
+        )
+        for item in (early_event, scored_event, press_event):
+            reader.event(item)
         chart_only = assess(-0.25, asof, current, [press_event], reader.reference)
         shadow = assess(
             -0.25, asof, current, [scored_event, press_event], reader.reference, lambda *_: [3] * 25
@@ -321,6 +331,18 @@ def test_linked_news_replay_uses_the_original_and_point_in_time_prices():
             Settings(database_url=url, _env_file=None), lambda: (None, 0, 0, 0), AsyncMock()
         )
         try:
+            just_press = reader.recent_news_events(published + timedelta(minutes=94), 1)
+            assert [item.id for item in just_press] == [early_event.id]
+            assert just_press[0].document.primary_reference == original_url
+            signals, _ = intel.news_signals(just_press, published + timedelta(minutes=94), None)
+            assert signals[1].score == pytest.approx(-0.45)
+
+            full_story = reader.recent_news_events(asof, 3)
+            assert {item.id for item in full_story} == {early_event.id, original.id, press_event.id}
+            signals, _ = intel.news_signals(full_story, asof, None)
+            assert signals[1].supporting_event_ids == [original.id]
+            assert signals[1].score == pytest.approx(-0.9)
+
             assert intel.evaluate_outcomes(tick("64600", end), end)["n"] == 1
             assert intel.evaluate_outcomes(tick("64600", end), end)["n"] == 1
             (outcome,) = reader.calibration_outcomes(instrument)
