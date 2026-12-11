@@ -8,6 +8,10 @@ Aggiornato il 7 dicembre 2026. Lo Xeon ha completato il soak di 26 ore di **R2 F
 | R2 Intelligence | Modello scelto; collaudo PAPER in corso | Quotazioni OKX, dashboard R2 e primi eventi RSS osservati. Ollama installato e Qwen3 selezionato con il benchmark locale. Modifiche in [PR #7](https://github.com/MatCuns/BTC-Trading-OS/pull/7), [PR #8](https://github.com/MatCuns/BTC-Trading-OS/pull/8) e piano fonti in [PR #10](https://github.com/MatCuns/BTC-Trading-OS/pull/10). |
 | R3 Operations | Software implementato, collaudo Xeon e conto DEMO aperti | News anticipatorie in shadow, grafico 1H, controllo Windows, retention manuale e ordini OKX DEMO separati. [Roadmap R3](R3_ROADMAP.md). |
 
+### Verifica News sullo Xeon · 11 dicembre 2026
+
+Su R3 `v0.3.0-live-gated`, nelle 72 ore osservate lo score News era assente in tutti i 4.312 campioni del composito. Dei 160 eventi analizzati dall'audit, 122 avevano la fonte non confermata come primo motivo di esclusione. Lo scorer aggiornato accetta CoinDesk e Decrypt con un singolo articolo idoneo e impatto ridotto. La nuova regola va verificata in shadow sullo Xeon dopo il test PAPER in corso, controllando gli eventi con punteggio e gli esiti a 30 minuti. [Criteri e formula](R3_ROADMAP.md#news-anticipatorie).
+
 ## Implementato
 
 - Backend Python 3.12/FastAPI e frontend React/TypeScript dark, sette sezioni, WebSocket push, grafico osservato, ordini/posizioni, rischio e diagnostica.
@@ -39,7 +43,7 @@ Aggiornato il 7 dicembre 2026. Lo Xeon ha completato il soak di 26 ore di **R2 F
 - Implementata la [valutazione di timing e movimento già prezzato](prompts/02_R2_INTELLIGENCE.md#timing-delle-news-e-movimento-già-prezzato) in osservazione. L'audit registra ritardo di acquisizione, movimento del prezzo, score euristico e target prima e dopo il filtro, quando i dati necessari sono disponibili. Il target è solo shadow. La probabilità in dashboard resta `Uncalibrated`.
 - Contesto iniziale per macro, cross-asset, microstruttura, derivati, news e crypto breadth. FRED, X e feed macro strutturato restano opt-in. Esempi e fonti sono documentati in [OPERATIONS](OPERATIONS.md) e [OKX_COMPATIBILITY](OKX_COMPATIBILITY.md).
 - Overview mostra pressione LONG/SHORT, contributi per fattore, freschezza delle fonti e storico degli score allineato al grafico della sessione. Markets confronta spread, volatilità e quantità al miglior bid e ask con lo stesso giorno e ora locale delle settimane passate. Il profilo richiede almeno tre settimane comparabili e registra il target shadow prima e dopo il filtro.
-- Aggiunti OpenAI, CoinDesk e Decrypt. La timeline raggruppa le riprese collegate esplicitamente allo stesso documento primario, mostra il relativo orario originale e conta le testate distinte nella vista recente. Articoli con associazione incerta restano separati. La copertura stampa rimane in osservazione. Il collaudo dei nuovi feed sullo Xeon resta aperto. [Copertura news](NEWS_SOURCES.md).
+- Aggiunti OpenAI, CoinDesk e Decrypt. La timeline raggruppa le riprese collegate esplicitamente allo stesso documento primario, mostra il relativo orario originale e conta le testate distinte nella vista recente. Articoli con associazione incerta restano separati. [Copertura news](NEWS_SOURCES.md).
 - Replay sintetici per crollo e rally, fonte primaria acquisita in ritardo, aggiornamento distinto, storico mancante e forte movimento senza news. Il replay PostgreSQL verifica che le riprese non spostino l'orario originale e che una quotazione acquisita dopo la decisione resti fuori dal calcolo.
 - `STOP_PAPER.bat` consente di fermare dal candidato Windows il processo PAPER della stessa installazione. Usa il controllo di appartenenza del processo già presente in `scripts/stop.ps1`.
 - Il [rollback da R2 Final RC](OPERATIONS.md#rollback-da-r2-final-rc-a-r2-replay) usa il dump pre-aggiornamento e prepara un database isolato per riavviare R2-Replay con la revisione `0002` e il ruolo applicativo esistente.

@@ -19,7 +19,7 @@ from btc_os.intel.context import (
     order_flow,
     sessions,
 )
-from btc_os.intel.models import Document, Event, Extraction
+from btc_os.intel.models import Document, Event, Extraction, news_event_key
 from btc_os.intel.sources import RSS_FEEDS, Feed, coverage_match, extract, parse_feed
 from btc_os.intel.store import IntelStore
 from btc_os.intel.timing import assess
@@ -186,6 +186,18 @@ def event(stamp):
             uncertainty_reason="Limited confirmation",
         ),
     )
+
+
+def press_event(stamp, source="coindesk", slug="story"):
+    item = event(stamp)
+    feed = next(feed for feed in RSS_FEEDS if feed.name == source)
+    url = f"https://{feed.hosts[0]}/{slug}"
+    item.id = item.document.id = slug
+    item.document.url = url
+    item.document.event_key = news_event_key(url)
+    item.document.source = source
+    item.document.verified_source = False
+    return item
 
 
 def test_restart_after_crash_blocks_short_with_or_without_late_news():
@@ -530,8 +542,9 @@ def test_joint_cryptography_statement_remains_indeterminate_for_btc(tmp_path, mo
 
 
 @pytest.mark.parametrize("direction, expected", [("bullish", 1), ("bearish", -1)])
+@pytest.mark.parametrize("source, multiplier", [(None, 1), ("coindesk", 0.5), ("decrypt", 0.5)])
 def test_expected_news_changes_composite_before_price_moves(
-    tmp_path, monkeypatch, direction, expected
+    tmp_path, monkeypatch, direction, expected, source, multiplier
 ):
     from unittest.mock import Mock
 
@@ -539,7 +552,7 @@ def test_expected_news_changes_composite_before_price_moves(
     from btc_os.intel.service import Intelligence
 
     stamp = now()
-    item = event(stamp)
+    item = press_event(stamp, source) if source else event(stamp)
     item.extraction.directional_implication = direction
     midpoint = quote(stamp=stamp).model_copy(update={"source": "OKX_EEA_PUBLIC"})
     intel = Intelligence(
@@ -554,10 +567,88 @@ def test_expected_news_changes_composite_before_price_moves(
             baseline = directional_scores(signals[:1], stamp)
             assert signals[1].values["expected_direction"] == direction
             assert signals[1].values["observed_move_bps"] == (0 if market_quote else None)
-            assert signals[1].score == pytest.approx(expected * 0.9)
+            assert signals[1].score == pytest.approx(expected * 0.9 * multiplier)
+            assert signals[1].quality == pytest.approx(0.4 * multiplier)
+            assert signals[1].values["press_claims"] == int(source is not None)
             assert result["coverage"] > baseline["coverage"]
-            assert expected * result["coverage_adjusted_net"] > 0
+            assert result["coverage_adjusted_net"] == pytest.approx(
+                expected * 0.9 * 0.4 * 0.2 * multiplier**2
+            )
             assert not confirmed
+    finally:
+        intel.close()
+
+
+def test_press_can_move_news_but_never_supplies_a_timing_confirmation(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    from btc_os.intel.service import Intelligence
+
+    stamp = now()
+    primary = event(stamp - timedelta(minutes=10))
+    primary.document.event_key = news_event_key(primary.document.url)
+    press = press_event(stamp)
+    identical_coverage = press_event(stamp, "decrypt", "syndicated")
+    current = quote("64600", stamp=stamp).model_copy(update={"source": "OKX_EEA_PUBLIC"})
+    intel = Intelligence(
+        Settings(data_root=tmp_path, _env_file=None), lambda: (None, 0, 0, 0), AsyncMock()
+    )
+    try:
+        monkeypatch.setattr(
+            intel.store, "reference", Mock(return_value=quote("65000", stamp=stamp))
+        )
+        signals, confirmed = intel.news_signals([press, identical_coverage], stamp, current)
+        assert signals[1].supporting_event_ids == [press.id]
+        assert signals[1].values["observed_move_bps"] < -60
+        assert not confirmed
+
+        signals, confirmed = intel.news_signals([press, primary], stamp, current)
+        assert signals[1].supporting_event_ids == [primary.id, press.id]
+        assert signals[1].values["observed_move_event_id"] == press.id
+        assert confirmed == [primary]
+
+        identical_coverage.document.primary_reference = primary.document.url
+        signals, _ = intel.news_signals([press, primary, identical_coverage], stamp, current)
+        assert signals[1].supporting_event_ids == [primary.id]
+    finally:
+        intel.close()
+
+
+def test_press_still_requires_eligible_source_and_grounded_direction(tmp_path):
+    from btc_os.intel.service import Intelligence
+
+    stamp = now()
+    press = press_event(stamp)
+    intel = Intelligence(
+        Settings(data_root=tmp_path, _env_file=None), lambda: (None, 0, 0, 0), AsyncMock()
+    )
+    try:
+        for update in (
+            {"source": "x:123"},
+            {"url": "https://example.test/forged-story"},
+            {"published_at": None},
+            {"novelty": "revision_or_repost"},
+        ):
+            item = press.model_copy(update={"document": press.document.model_copy(update=update)})
+            assert intel.news_signals([item], stamp, None)[0][1].score is None
+
+        for update in (
+            {"asset_scope": "unrelated"},
+            {"relevance": 0.49},
+            {"extraction_reliability": 0.49},
+            {"directional_implication": "uncertain"},
+            {"directional_implication": "neutral"},
+            {"event_type": "macro"},
+        ):
+            item = press.model_copy(
+                update={"extraction": press.extraction.model_copy(update=update)}
+            )
+            (macro, news), confirmed = intel.news_signals([item], stamp, None)
+            assert news.score is None and macro.evidence_count == 0 and not confirmed
+
+        for update in ({"expires_at": stamp}, {"status": "quarantine"}):
+            item = press.model_copy(update=update)
+            assert intel.news_signals([item], stamp, None)[0][1].score is None
     finally:
         intel.close()
 
@@ -637,24 +728,35 @@ def test_chronological_calibration_handles_holdout_and_purges_overlap():
 async def test_shadow_uses_separate_persistence_and_leaves_paper_untouched():
     from btc_os.intel.service import Intelligence
 
+    stamp = now()
+    press = press_event(stamp, slug="unconfirmed-shadow-report")
+    current = quote(stamp=stamp).model_copy(update={"source": "OKX_EEA_PUBLIC"})
     config = Settings(
         database_url=os.environ["BTC_TEST_DATABASE_URL"],
         intel_enabled=True,
         feed_mode="fixture",
         _env_file=None,
     )
-    intel = Intelligence(config, lambda: (quote(), 0, 0, 0), AsyncMock())
+    intel = Intelligence(config, lambda: (current, 0, 0, 0), AsyncMock())
     try:
+        intel.store.add_documents([press.document])
+        intel.store.event(press)
         await intel.score_once()
         assert intel.snapshot["mode"] == "shadow"
         assert intel.snapshot["calibration"]["status"] == "insufficient_observations"
         assert intel.snapshot["shadow"]["priced_in_probability"] is None
         assert len(intel.snapshot["experts"]) == 6
-        event_store = IntelStore(os.environ["BTC_TEST_DATABASE_URL"])
-        try:
-            assert event_store.recent("score_events", 1)[0]["mode"] == "shadow"
-        finally:
-            event_store.close()
+        snapshot = intel.store.recent("score_events", 1)[0]
+        assert snapshot["mode"] == "shadow"
+        news = next(signal for signal in snapshot["experts"] if signal["expert"] == "news")
+        assert press.id in news["supporting_event_ids"]
+        assert news["values"]["press_claims"] == 1
+        assert news["score"] < 0 and snapshot["signals"]["coverage_adjusted_net"] < 0
+        horizon = timedelta(minutes=30)
+        predictions = intel.store.pending_news_predictions(
+            current.inst_id, now() + horizon, horizon
+        )
+        assert any(row["event_id"] == press.id and row["direction"] == -1 for _, row in predictions)
     finally:
         intel.close()
 

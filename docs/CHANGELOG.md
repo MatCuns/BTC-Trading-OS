@@ -1,5 +1,10 @@
 # Changelog
 
+## R3 — aggiornamenti dopo v0.3.0-live-gated
+
+- CoinDesk e Decrypt possono contribuire allo score News in shadow da una singola notizia idonea. Impatto direzionale e qualità della stampa ricevono ciascuno un moltiplicatore di 0,5. Le riprese riconosciute di una primaria idonea contano una volta e la reazione del prezzo si misura separatamente.
+- L'audit distingue i fatti provenienti da fonti primarie e da testate. I riferimenti originali dei feed vengono letti dallo storico esistente con lo schema `0002`.
+
 ## R3 Operations — v0.3.0-live-gated
 
 - Il fattore News di ricerca usa direzione, rilevanza e affidabilità prima della conferma del prezzo. La reazione osservata e gli esiti a 30 minuti dopo i costi sono visibili separatamente. La protezione PAPER sperimentale resta soggetta ai controlli R2 esistenti.

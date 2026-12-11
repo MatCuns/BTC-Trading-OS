@@ -30,16 +30,19 @@ from btc_os.intel.context import (
     order_flow,
     sessions,
 )
-from btc_os.intel.models import Event, Expert, Signal
+from btc_os.intel.models import Event, Expert, Signal, news_event_key
 from btc_os.intel.optional import bls_schedule, macro_signal, read_macro, x_documents
 from btc_os.intel.profile import MarketProfile, historical_slots
 from btc_os.intel.research import Outcome, calibration_report, residual_move_bps
 from btc_os.intel.sources import (
     MODEL,
     OLLAMA_URL,
+    PRESS_NEWS_HOSTS,
     RSS_FEEDS,
     Feed,
     HealthTracker,
+    canonical_link,
+    coverage_match,
     extract,
     parse_feed,
     retrieve,
@@ -48,6 +51,30 @@ from btc_os.intel.store import IntelStore
 from btc_os.intel.timing import assess
 
 MarketState = tuple[Quote | None, float, float, int]
+PRESS_NEWS_WEIGHT = 0.5
+
+
+def _distinct_press_events(press: Sequence[Event], primary: dict[str, Event]) -> list[Event]:
+    originals = [event.document for event in primary.values()]
+    distinct: dict[tuple[str, str], Event | None] = {}
+    for event in press:
+        doc = event.document
+        text_key = (doc.title.casefold(), doc.excerpt.casefold())
+        if doc.primary_reference and not doc.ambiguous_reference:
+            original = primary.get(news_event_key(doc.primary_reference))
+            if (
+                original
+                and (published := original.document.published_at) is not None
+                and doc.published_at is not None
+                and published <= doc.published_at
+            ):
+                distinct[text_key] = None
+                continue
+        elif coverage_match(doc, originals) is not None:
+            distinct[text_key] = None
+            continue
+        distinct.setdefault(text_key, event)
+    return [event for event in distinct.values() if event is not None]
 
 
 @dataclass
@@ -605,62 +632,70 @@ class Intelligence:
             for event in events
             if event.status == "valid"
             and event.processed_at <= stamp < event.expires_at
-            and event.document.verified_source
             and event.document.published_at is not None
             and event.document.published_at <= event.document.first_seen_at <= event.processed_at
         ]
-        by_claim: dict[str, Event] = {}
+        primary_by_claim: dict[str, Event] = {}
+        press_by_claim: dict[str, Event] = {}
         relevant_uncertain = 0
         for event in sorted(valid, key=lambda event: (event.processed_at, event.id)):
             extraction = event.extraction
+            doc = event.document
             if (
                 not extraction
-                or event.document.novelty != "original"
+                or doc.novelty != "original"
                 or extraction.event_type == "macro"
                 or extraction.asset_scope == "unrelated"
                 or min(extraction.relevance, extraction.extraction_reliability) < 0.5
             ):
                 continue
+            if not doc.verified_source and not canonical_link(
+                doc.url, PRESS_NEWS_HOSTS.get(doc.source, ())
+            ):
+                continue
             if extraction.directional_implication not in {"bullish", "bearish"}:
                 relevant_uncertain += 1
                 continue
-            by_claim.setdefault(event.document.event_key, event)
-        news = list(by_claim.values())
+            by_claim = primary_by_claim if doc.verified_source else press_by_claim
+            by_claim.setdefault(doc.event_key, event)
+        primary = list(primary_by_claim.values())
+        press = _distinct_press_events(list(press_by_claim.values()), primary_by_claim)
+        news = sorted([*primary, *press], key=lambda event: (event.processed_at, event.id))
         latest = news[-1] if news else None
         signed = []
         reliabilities = []
         for event in news:
             if extraction := event.extraction:
                 direction = 1 if extraction.directional_implication == "bullish" else -1
-                signed.append(direction * extraction.relevance)
-                reliabilities.append(extraction.extraction_reliability)
+                weight = 1.0 if event.document.verified_source else PRESS_NEWS_WEIGHT
+                signed.append(direction * extraction.relevance * weight)
+                reliabilities.append(extraction.extraction_reliability * weight)
         net = math.fsum(signed) / len(signed) if signed else 0.0
         score = net if abs(net) > 1e-9 else None
         quality = math.fsum(reliabilities) / (2 * len(reliabilities)) if score is not None else 0.0
-        move = None
+        move = self._news_move_bps(latest, stamp, quote)
         confirmed: list[Event] = []
-        if (
-            latest
-            and latest.extraction
-            and latest.document.published_at
-            and quote
-            and quote.source == "OKX_EEA_PUBLIC"
-            and 0 <= (stamp - quote.timestamp).total_seconds() <= 10
-        ):
-            release = None
-            with suppress(SQLAlchemyError):
-                release = self.store.reference(quote, latest.document.published_at, stamp)
-            if release:
-                move = float((quote.last / release.last - 1) * 10_000)
+        if primary and quote and (extraction := primary[-1].extraction):
+            latest_primary = primary[-1]
+            primary_move = (
+                move
+                if latest is latest_primary
+                else self._news_move_bps(latest_primary, stamp, quote)
+            )
+            if primary_move is not None:
                 spread = float(20_000 * (quote.ask - quote.bid) / (quote.ask + quote.bid))
                 threshold = spread + 2 * (
                     float(self.config.taker_fee) * 10_000 + float(self.config.slippage_bps)
                 )
-                direction = 1 if latest.extraction.directional_implication == "bullish" else -1
-                if direction * move > threshold:
-                    confirmed.append(latest)
+                direction = 1 if extraction.directional_implication == "bullish" else -1
+                if direction * primary_move > threshold:
+                    confirmed.append(latest_primary)
         macro = [
-            event for event in valid if event.extraction and event.extraction.event_type == "macro"
+            event
+            for event in valid
+            if event.document.verified_source
+            and event.extraction
+            and event.extraction.event_type == "macro"
         ]
         return [
             Signal(
@@ -686,7 +721,7 @@ class Intelligence:
                 if news
                 else stamp + timedelta(minutes=5),
                 horizon="event",
-                model_version="r3-expected-news-1",
+                model_version="r3-expected-news-2",
                 availability="delayed" if news or relevant_uncertain else "unavailable",
                 score=score,
                 quality=quality,
@@ -694,6 +729,8 @@ class Intelligence:
                 supporting_event_ids=[event.id for event in news],
                 values={
                     "source": latest.document.source if latest else None,
+                    "primary_claims": len(primary),
+                    "press_claims": len(press),
                     "observed_move_bps": move,
                     "observed_move_event_id": latest.id if latest else None,
                     "expected_direction": "bullish"
@@ -701,16 +738,32 @@ class Intelligence:
                     else "bearish"
                     if net < -1e-9
                     else "uncertain",
-                    "reason": "expected impact of eligible verified claims"
+                    "reason": "expected impact of eligible claims"
                     if score is not None
                     else "opposing directional claims offset"
                     if news
                     else "relevant claims without a directional judgment"
                     if relevant_uncertain
-                    else "no eligible verified claim",
+                    else "no eligible news claim",
                 },
             ),
         ], confirmed
+
+    def _news_move_bps(
+        self, event: Event | None, stamp: datetime, quote: Quote | None
+    ) -> float | None:
+        if (
+            event
+            and (published := event.document.published_at) is not None
+            and quote
+            and quote.source == "OKX_EEA_PUBLIC"
+            and published <= quote.timestamp
+            and 0 <= (stamp - quote.timestamp).total_seconds() <= 10
+        ):
+            with suppress(SQLAlchemyError):
+                if release := self.store.reference(quote, published, stamp):
+                    return float((quote.last / release.last - 1) * 10_000)
+        return None
 
     def news_forward_results(self, quote: Quote, stamp: datetime) -> dict[str, Any]:
         horizon = timedelta(minutes=30)
@@ -781,11 +834,10 @@ class Intelligence:
         stamp = now()
         quote, buy, sell, count = self.market()
         raw_target = self.reference_target(quote, stamp)
-        (doc_rows, stories), event_rows = await asyncio.gather(
+        (doc_rows, stories), events = await asyncio.gather(
             asyncio.to_thread(self.store.news_timeline, stamp, 15),
-            asyncio.to_thread(self.store.recent, "structured_events", 60),
+            asyncio.to_thread(self.store.recent_news_events, stamp, 60),
         )
-        events = [Event.model_validate(item) for item in event_rows]
         news_signals, confirmed = await asyncio.to_thread(self.news_signals, events, stamp, quote)
         if (
             quote

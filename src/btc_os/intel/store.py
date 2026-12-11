@@ -125,6 +125,38 @@ class IntelStore:
         with self.engine.connect() as conn:
             return list(conn.scalars(stmt))
 
+    def recent_news_events(self, asof: datetime, limit: int) -> list[Event]:
+        raw, structured = tables["raw_documents"], tables["structured_events"]
+        recent = (
+            select(structured.c.id, structured.c.timestamp, structured.c.payload)
+            .where(structured.c.timestamp <= asof)
+            .order_by(structured.c.timestamp.desc(), structured.c.id)
+            .limit(limit)
+            .subquery()
+        )
+        # Structured records omit source links. Read them from the original RSS record.
+        stmt = (
+            select(
+                recent.c.payload,
+                raw.c.payload["primary_reference"].astext,
+                raw.c.payload["ambiguous_reference"].astext,
+            )
+            .select_from(
+                recent.outerjoin(raw, (raw.c.id == recent.c.id) & (raw.c.timestamp <= asof))
+            )
+            .order_by(recent.c.timestamp.desc(), recent.c.id)
+        )
+        events = []
+        with self.engine.connect() as conn:
+            for payload, primary_reference, ambiguous_reference in conn.execute(stmt):
+                event = Event.model_validate(payload)
+                if primary_reference is not None:
+                    event.document.primary_reference = primary_reference
+                if ambiguous_reference is not None:
+                    event.document.ambiguous_reference = ambiguous_reference == "true"
+                events.append(event)
+        return events
+
     def news_timeline(
         self, asof: datetime, limit: int
     ) -> tuple[list[dict[str, Any]], list[NewsStory]]:
