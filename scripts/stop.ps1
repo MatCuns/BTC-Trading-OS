@@ -13,8 +13,23 @@ if ($proc) {
     if ($children.Count -gt 1) { throw 'Ambiguous Python children. Check local process tree.' }
     if ($children.Count -eq 1) {
         $worker = $children[0]
-        if ($worker.CreationDate -lt $proc.CreationDate -or -not $worker.ExecutablePath -or $worker.CommandLine -notmatch '\s-m\s+btc_os\s*$' -or $worker.CommandLine.IndexOf($script:Python,[StringComparison]::OrdinalIgnoreCase) -lt 0) {
-            throw 'Cannot verify the Python worker for this installation. No process was stopped.'
+        # CPython's Windows venv launcher can replace argv[0] with the base
+        # interpreter. Validate that path against this exact venv instead.
+        $cfg = Get-Content -LiteralPath (Join-Path $script:RepoRoot '.venv\pyvenv.cfg') -Encoding UTF8
+        $allowed = @($script:Python)
+        foreach ($line in $cfg) {
+            if ($line -match '^home\s*=\s*(.+)$') { $allowed += Join-Path $Matches[1].Trim() 'python.exe' }
+            if ($line -match '^executable\s*=\s*(.+)$') { $allowed += $Matches[1].Trim() }
+        }
+        if ($worker.CreationDate -lt $proc.CreationDate -or -not $worker.ExecutablePath -or $worker.ExecutablePath -notin $allowed) {
+            throw 'Cannot verify Python worker executable against the selected venv. No process was stopped.'
+        }
+        if (-not $worker.CommandLine -or $worker.CommandLine -notmatch '\s-m\s+btc_os\s*$') {
+            throw 'Cannot verify worker module. Use the same Windows account and elevation as START.'
+        }
+        $workerNow = Get-CimInstance Win32_Process -Filter "ProcessId=$($worker.ProcessId)"
+        if (-not $workerNow -or $workerNow.ParentProcessId -ne $appId -or $workerNow.CreationDate -ne $worker.CreationDate) {
+            throw 'Worker changed during verification. Retry STOP.'
         }
         # The Windows venv launcher waits for its child and then exits.
         Stop-Process -Id $worker.ProcessId -ErrorAction Stop

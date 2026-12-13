@@ -1,4 +1,4 @@
-param([string]$Previous = 'C:\BTC-Quant-OS-R3')
+param([string]$Previous = 'C:\BTC-Quant-OS-R3',[switch]$NoBrowser)
 . "$PSScriptRoot\common.ps1"
 $source = Join-Path $Previous '.env'
 $dest = Join-Path $script:RepoRoot '.env'
@@ -34,5 +34,5 @@ if (-not (Test-Path $dest)) {
         if ((Test-Path variable:temp) -and (Test-Path $temp)) { Remove-Item -LiteralPath $temp }
     }
 } else { Write-Host 'Resuming with existing local configuration.' }
-& "$PSScriptRoot\first_run.ps1"
+& "$PSScriptRoot\first_run.ps1" -NoBrowser:$NoBrowser
 if (-not $?) { throw 'Setup failed.' }

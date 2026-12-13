@@ -4,7 +4,7 @@
 
 - Diagnostica della strategia PAPER, valori e soglie per decisione, archivio con replay indicativo delle vecchie decisioni, analisi su intervalli coerenti e conteggi dei rientri.
 - Scarto delle quotazioni fuori sequenza, riconnessioni osservabili, errori di persistenza con fase e SQLSTATE, identificazione del processo Windows e del worker prima dello stop.
-- Installazione affiancata con configurazione FRED facoltativa. Date di rilascio FRED, feed BLS CPI e occupazione alternativi, motivi di esclusione News e diagnostica estrazioni.
+- Installazione affiancata con configurazione FRED facoltativa. Date di rilascio FRED, feed BLS CPI e occupazione alternativi, motivi di esclusione News e diagnostica estrazioni. Il parser legge anche il contenuto Atom dei comunicati BLS. La curva Analytics mostra le interruzioni tra minuti mancanti.
 - Sonda DEMO in lettura con elenco delle scadenze BTC visibili se manca lo strumento richiesto. Nessuna sostituzione automatica.
 
 ## R3 — aggiornamenti dopo v0.3.0-live-gated

@@ -61,8 +61,7 @@ jobs:
         with: {node-version: '22'}
       - name: Native Windows resumable setup, process boot, health and stop
         run: |
-          'BTC_FEED_MODE=fixture' | Set-Content .env -Encoding ascii
-          powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./scripts/first_run.ps1 -NoBrowser
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./scripts/ci_upgrade.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Windows wizard failed' }
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./scripts/verify_release.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Windows health failed' }

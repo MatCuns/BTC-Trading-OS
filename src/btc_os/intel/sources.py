@@ -137,7 +137,7 @@ def parse_feed(content: bytes, feed: Feed, stamp: datetime) -> list[Document]:
         title = normalize(fields.get("title", ""))[:240]
         if not url or not title:
             continue
-        summary = fields.get("description") or fields.get("summary") or ""
+        summary = fields.get("description") or fields.get("summary") or fields.get("content") or ""
         excerpt = normalize(summary)[:1000]
         published = published_time(
             fields.get("pubDate") or fields.get("published") or fields.get("date") or "", stamp

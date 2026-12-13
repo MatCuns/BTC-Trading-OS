@@ -79,13 +79,17 @@ function ResearchCurve({points}: {points: CurvePoint[]}) {
     const values = points.flatMap(point => [point.paper, point.benchmark]);
     const low = Math.min(...values);
     const spread = Math.max(...values) - low || 1;
-    const lines = (key: 'paper' | 'benchmark') => points.map((point, index) =>
-        `${8 + 584 * index / (points.length - 1)},${119 - 110 * (point[key] - low) / spread}`).join(' ');
+    const minutes = points.map(p => Math.floor(Date.parse(p.timestamp) / 60000));
+    const span = Math.max(1, minutes[minutes.length - 1] - minutes[0]);
+    const lines = (key: 'paper' | 'benchmark') => points.map((point, i) => {
+        const cmd = i && minutes[i] === minutes[i - 1] + 1 ? 'L' : 'M';
+        return `${cmd}${8 + 584 * (minutes[i] - minutes[0]) / span},${119 - 110 * (point[key] - low) / spread}`;
+    }).join(' ');
     return <details className="inset">
         <summary>PAPER equity and net BTC buy and hold</summary>
         <svg viewBox="0 0 600 128" width="100%" role="img" aria-label="Normalized PAPER equity and BTC benchmark">
-            <polyline points={lines('paper')} fill="none" stroke="#4fe0b6" strokeWidth="2"/>
-            <polyline points={lines('benchmark')} fill="none" stroke="#56c7ff" strokeWidth="2"/>
+            <path d={lines('paper')} fill="none" stroke="#4fe0b6" strokeWidth="2"/>
+            <path d={lines('benchmark')} fill="none" stroke="#56c7ff" strokeWidth="2"/>
         </svg>
         <p>Green PAPER equity · Blue BTC benchmark after assumed costs</p>
         <p>Latest observed drawdown {metric('observed_max_drawdown', points[points.length - 1].drawdown)}</p>

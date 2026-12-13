@@ -221,3 +221,82 @@ def test_window_and_legacy_replay(monkeypatch):
                 text("DELETE FROM market.event WHERE dedupe_hash LIKE :id"), dict(id=prefix + "%")
             )
         store.close()
+
+
+async def test_official_bls_feeds_keep_atom_content_and_report_403(monkeypatch):
+    from unittest.mock import Mock
+
+    from btc_os.config import Settings
+    from btc_os.intel.service import Intelligence
+
+    service = Intelligence(Settings(_env_file=None), Mock(), AsyncMock())
+    stored = Mock()
+    monkeypatch.setattr(service.store, "add_documents", stored)
+    monkeypatch.setattr(service.store, "health", Mock())
+
+    def reply(request):
+        assert request.url.host == "www.bls.gov"
+        if request.url.path == "/feed/empsit.rss":
+            return httpx.Response(403)
+        assert request.url.path == "/feed/cpi.rss"
+        return httpx.Response(
+            200,
+            text=f"""
+            <feed xmlns="http://www.w3.org/2005/Atom"><entry>
+              <title>New CPI data</title>
+              <link href="https://www.bls.gov/news.release/archives/cpi_01012026.htm"/>
+              <published>{now().isoformat()}</published>
+              <content type="text">Prices changed in November.</content>
+            </entry></feed>""",
+        )
+
+    try:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(reply)) as client:
+            await service.bls_alternatives(client)
+        item = stored.call_args.args[0][0]
+        assert item.verified_source and item.source == "bls_cpi"
+        assert item.excerpt == "Prices changed in November."
+        assert service.health.records["bls_empsit"].detail == "http_403"
+    finally:
+        service.close()
+
+
+async def test_fred_daily_partial_data_and_no_secret_in_report(monkeypatch):
+    from unittest.mock import Mock
+
+    from btc_os.config import Settings
+    from btc_os.intel.service import Intelligence
+
+    service = Intelligence(
+        Settings(_env_file=None, intel_fred_key="test-key"), lambda: (None, 0, 0, 0), AsyncMock()
+    )
+    monkeypatch.setattr(service.store, "health", Mock())
+
+    class Done(Exception):
+        pass
+
+    async def once(seconds):
+        if seconds > 1:
+            raise Done
+
+    def reply(request):
+        assert request.url.host == "api.stlouisfed.org"
+        args = request.url.params
+        assert args["api_key"] == "test-key" and args["limit"] == "60"
+        if args["series_id"] == "SP500":
+            return httpx.Response(
+                200, json={"observations": [{"date": args["realtime_end"], "value": "5000"}]}
+            )
+        return httpx.Response(403)
+
+    try:
+        monkeypatch.setattr("btc_os.intel.service.asyncio.sleep", once)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(reply)) as client:
+            with pytest.raises(Done):
+                await service.optional_fred(client)
+        signal = service.context["cross_asset"]
+        assert signal.evidence_count == 1 and signal.score is None
+        assert "HTTP 403" in signal.values["missing series"]
+        assert "test-key" not in signal.model_dump_json()
+    finally:
+        service.close()
