@@ -51,6 +51,7 @@ from btc_os.intel.sources import (
     InvalidExtraction,
     canonical_link,
     coverage_match,
+    directional_exclusion,
     extract,
     parse_feed,
     retrieve,
@@ -744,6 +745,10 @@ class Intelligence:
                 skip(event, "direction withheld")
                 relevant_uncertain += 1
                 continue
+            if reason := directional_exclusion(extraction, doc.title, doc.excerpt):
+                skip(event, reason)
+                relevant_uncertain += 1
+                continue
             by_claim = primary_by_claim if doc.verified_source else press_by_claim
             by_claim.setdefault(doc.event_key, event)
         primary = list(primary_by_claim.values())
@@ -821,7 +826,7 @@ class Intelligence:
                 if news
                 else stamp + timedelta(minutes=5),
                 horizon="event",
-                model_version="r3-expected-news-2",
+                model_version="r3-expected-news-3",
                 availability="delayed" if news or relevant_uncertain else "unavailable",
                 score=score,
                 quality=quality,

@@ -8,7 +8,13 @@ Registro della copertura prevista per R2 Intelligence e per il sistema finale. L
 
 La timeline mostra il giudizio estratto e, per i 60 eventi recenti esaminati, l'esito della selezione per News con rilevanza e affidabilità. Un articolo può avere una direzione ma essere escluso dal calcolo. Le ragioni aggregate in News evidence descrivono il primo filtro che ha scartato ciascun evento. Il contributo al fattore può anche annullarsi fra direzioni opposte.
 
+Il filtro r3-expected-news-3 conserva l'etichetta originale, ma sospende il voto se rileva un tentativo esplicito di sovrascrivere le istruzioni, una smentita di quanto riportato, un trasferimento tra wallet senza indicazioni di compravendita o una motivazione che nega il legame causale. Il controllo usa espressioni inglesi circoscritte e può perdere parafrasi o escludere casi validi. Nessuna parola chiave genera autonomamente una direzione. La mancanza di una previsione sulla dimensione del movimento, da sola, lascia passare un evento con una causa documentata.
+
 `python scripts/check_direction.py` confronta su un'istanza Ollama locale dedicata due prompt sugli stessi dieci testi sintetici. Il campo eligible applica solo i criteri di contenuto. Tempi, duplicati e provenienza sono verificati nel motore. Il limite locale del test su CPU è di 185 secondi per richiesta. Il timeout del servizio rimane 42 secondi. I risultati sono diagnostici e non misurano il rendimento. Il campo model_version dei nuovi eventi registra anche il prefisso SHA-256 del prompt per distinguere i campioni senza modificare lo storico.
+
+### Controllo di regressione del 13 dicembre 2026
+
+Con Qwen3 1.7B Q4_K_M su CPU Linux, prompt `420e79d0ca43`, le dieci estrazioni sintetiche sono risultate valide come JSON. La direzione grezza era coerente con le attese in sette casi. Una cronaca del prezzo, una smentita e un testo con istruzioni estranee davano un voto ingiustificato. Dopo aver sviluppato i controlli su questi esempi, il replay delle dieci risposte come articoli sintetici di stampa autorizzata ha dato due voti positivi, due negativi e sei astensioni senza dati di prezzo. È una prova di regressione sullo stesso campione di sviluppo. Per stimare i falsi allarmi servono testi indipendenti. La latenza sullo Xeon resta da misurare.
 
 ## Cosa legge il candidato R2
 

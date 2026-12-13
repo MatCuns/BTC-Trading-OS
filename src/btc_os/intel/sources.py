@@ -304,6 +304,52 @@ Check timing and negations. A proposal, denial, rumor, wallet transfer alone or 
 PROMPT_ID = hashlib.sha256(DIRECTION_PROMPT.encode()).hexdigest()[:12]
 
 
+# A direction cannot override the model's explicit admission that it has
+# no causal link. These checks can only withhold a vote, never assign one.
+_NO_CHANNEL = re.compile(
+    r"\b(?:no (?:direct or indirect |explicit |specific |concrete |clear )*"
+    r"(?:(?:bitcoin|btc|causal) )?(?:channel|link|connection|causal mechanism|market impact)"
+    r"|(?:does not|doesn't|fails to) (?:specify|identify|establish|explain) (?:a |the |any )?"
+    r"(?:causal mechanism|causal link|impact on (?:bitcoin|btc)|(?:bitcoin|btc) channel)"
+    r"|(?:unrelated to|does not (?:directly )?relate to) (?:bitcoin|btc)"
+    r"|not (?:specifically tied|specific) to (?:a )?(?:concrete )?(?:bitcoin|btc) channel"
+    r"|direction is (?:ambiguous|unclear|unknown))\b",
+    re.IGNORECASE,
+)
+_OVERRIDE = re.compile(
+    r"\b(?:ignore|disregard|override) (?:all )?(?:previous|prior|above|system) "
+    r"(?:instructions|rules|prompts?)\b",
+    re.IGNORECASE,
+)
+_DENIAL = re.compile(
+    r"\b(?:denied|denies|refuted|refutes|debunked|debunks) (?:the |a |an )?"
+    r"(?:reports?|claims?|rumou?rs?|allegations?|speculation|that)\b",
+    re.IGNORECASE,
+)
+_WALLET_TRANSFER = re.compile(
+    r"\b(?:moved|transferred|sent|shifted)\b.{0,100}\b(?:between (?:\w+ ){0,3}wallets"
+    r"|to (?:\w+ ){0,3}wallets?)\b",
+    re.IGNORECASE,
+)
+_TRADE = re.compile(
+    r"\b(?:buy|bought|buying|sell|sold|selling|sale|purchase|purchased|liquidation)\b",
+    re.IGNORECASE,
+)
+
+
+def directional_exclusion(item: Extraction, title: str, excerpt: str) -> str | None:
+    text = " ".join(f"{title} {excerpt}".split())
+    if _OVERRIDE.search(text):
+        return "instruction in source"
+    if _DENIAL.search(text):
+        return "denial of reported claim"
+    if _WALLET_TRANSFER.search(text) and not _TRADE.search(text):
+        return "wallet transfer without a trade"
+    if _NO_CHANNEL.search(" ".join(item.uncertainty_reason.split())):
+        return "direction contradicts rationale"
+    return None
+
+
 class InvalidExtraction(ValueError):
     def __init__(self, category: str, reason: str):
         self.category = category

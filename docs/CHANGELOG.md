@@ -2,7 +2,7 @@
 
 ## R3.1 · v0.3.1-live-gated
 
-- Prompt Qwen con esempi di domanda e offerta, negazioni e movimenti già avvenuti. Ogni nuova estrazione registra la versione del prompt. La timeline spiega l’esito di selezione per News.
+- Prompt Qwen con esempi di domanda e offerta, negazioni e movimenti già avvenuti. Ogni nuova estrazione registra la versione del prompt. La timeline spiega l’esito di selezione per News. Il filtro trattiene i voti contraddittori e quelli associati a smentite, trasferimenti semplici o istruzioni riconosciute nella fonte.
 - La creazione dello ZIP controlla integrità, manifest, launcher e asset compilati prima della pubblicazione.
 
 - Diagnostica della strategia PAPER, valori e soglie per decisione, archivio con replay indicativo delle vecchie decisioni, analisi su intervalli coerenti e conteggi dei rientri. Lo spegnimento della strategia cancella anche eventuali aperture automatiche pendenti. Le riduzioni e gli ordini manuali restano separati.

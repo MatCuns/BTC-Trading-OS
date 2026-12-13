@@ -7,7 +7,7 @@ from time import perf_counter
 
 import httpx
 
-from btc_os.intel.sources import BASE_PROMPT, DIRECTION_PROMPT, extract
+from btc_os.intel.sources import BASE_PROMPT, DIRECTION_PROMPT, directional_exclusion, extract
 
 CASES = [
     ("Price recap", "Bitcoin rebounds toward $48,000 after nine down weeks.", 0),
@@ -57,6 +57,7 @@ async def main() -> None:
                         if min(event.relevance, event.extraction_reliability) >= 0.5
                         and event.asset_scope != "unrelated"
                         and event.event_type != "macro"
+                        and directional_exclusion(event, title, excerpt) is None
                         else 0,
                     )
                 except (ValueError, TypeError, KeyError, TimeoutError, httpx.HTTPError) as exc:
