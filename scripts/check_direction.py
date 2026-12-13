@@ -43,6 +43,10 @@ async def main() -> None:
                         valid=True,
                         direction=sign,
                         quoted=bool(event.quoted_claim),
+                        scope=event.asset_scope,
+                        category=event.event_type,
+                        relevance=event.relevance,
+                        reliability=event.extraction_reliability,
                         eligible=sign
                         if min(event.relevance, event.extraction_reliability) >= 0.5
                         and event.asset_scope != "unrelated"

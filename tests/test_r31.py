@@ -8,7 +8,7 @@ import pytest
 from conftest import quote
 from sqlalchemy import text
 
-from btc_os.domain import Account, Ledger, now
+from btc_os.domain import Account, now
 from btc_os.engine import ReferenceStrategy
 from btc_os.feed import MarketFeed, fixture_instrument
 from btc_os.intel.optional import fred_release_dates
@@ -130,7 +130,6 @@ def test_window_and_legacy_replay(monkeypatch):
     account = Account(
         cash=D(1000), peak_equity=D(1000), day_equity=D(1000), strategy_enabled=True, fees=D("5")
     )
-    ledger = Ledger(account=account, instrument=inst)
     import json
     from uuid import uuid4
 
@@ -300,3 +299,54 @@ async def test_fred_daily_partial_data_and_no_secret_in_report(monkeypatch):
         assert "test-key" not in signal.model_dump_json()
     finally:
         service.close()
+
+
+async def test_reference_goes_long_then_flat_and_keeps_evaluating(engine):
+    await engine.controls(strategy=True)
+    observed = {}
+    for i in range(103):
+        price = str(65000 + min(85, i) * 6 + i % 2)
+        engine.last_strategy = now() - timedelta(seconds=61)
+        await engine.tick(quote(price))
+        row = engine.ledger.decisions[-1]
+        observed[i + 1] = (row["action"], row["reference"]["signal"])
+        assert engine.reconciled
+    assert observed[59] == ("WARMUP", "warming_up")
+    assert observed[60] == ("OPEN_LONG", "positive_trend")
+    assert observed[102] == ("FLAT", "trend_below_threshold")
+    assert observed[103] == ("HOLD", "trend_below_threshold")
+    assert not engine.ledger.account.quantity and len(engine.ledger.orders) == 2
+
+
+async def test_disable_reference_cancels_only_its_unfilled_entries(engine):
+    from btc_os.domain import TargetRequest
+
+    await engine.controls(strategy=True)
+    engine.strategy.prices.extend([64000.0 + i * 17 for i in range(59)])
+    engine.last_strategy = now() - timedelta(seconds=61)
+    await engine.tick(quote(size="1"))
+    assert engine.pending()[0].status == "PARTIAL"
+    held = engine.ledger.account.quantity
+    await engine.controls(strategy=False)
+    assert not engine.pending() and engine.ledger.orders[-1].status == "CANCELLED"
+    await engine.tick(quote())
+    assert engine.ledger.account.quantity == held
+    await engine.target(
+        TargetRequest(client_id="manualopen", target=D("0.25"), limit_price=D(64000))
+    )
+    await engine.controls(strategy=False)
+    assert engine.pending()[0].client_id == "manualopen-target"
+
+
+async def test_disable_during_auto_reverse_prevents_reopening(engine):
+    from btc_os.domain import TargetRequest
+
+    await engine.target(TargetRequest(client_id="manualopen", target=D("0.25")))
+    await engine.controls(strategy=True)
+    engine.strategy.prices.extend([66000.0 - i * 17 for i in range(59)])
+    engine.last_strategy = now() - timedelta(seconds=61)
+    await engine.tick(quote())
+    assert engine.ledger.reverse and engine.ledger.account.quantity == 0
+    await engine.controls(strategy=False)
+    await engine.tick(quote())
+    assert not engine.ledger.reverse and engine.ledger.account.quantity == 0

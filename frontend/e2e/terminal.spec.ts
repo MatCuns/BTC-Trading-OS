@@ -68,6 +68,9 @@ test('news timeline shows one original with expandable coverage', async ({page})
       status: 'ready',
       mode: 'shadow',
       recent_news: [...media, original],
+      recent_events: [{id:'press-a', processed_at:'2026-12-05T09:05:00Z', status:'valid',
+        extraction:{directional_implication:'bearish',relevance:0.8,extraction_reliability:0.9}}],
+      news_review: {'press-a':'duplicate or linked coverage'},
       news_stories: [{key: 'story', primary: original, documents: [...media, original], coverage_sources: ['coindesk', 'decrypt']}],
     },
   }));
@@ -77,5 +80,6 @@ test('news timeline shows one original with expandable coverage', async ({page})
   await expect(page.getByText('First coverage', {exact: true})).toBeHidden();
   await page.getByText('Recent coverage from 2 outlets', {exact: true}).click();
   await expect(page.getByText('First coverage', {exact: true})).toBeVisible();
+  await expect(page.getByText(/News · duplicate or linked coverage.*BTC relevance/)).toBeVisible();
   await expect(page.getByText('Second coverage', {exact: true})).toBeVisible();
 });

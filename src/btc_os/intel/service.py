@@ -694,7 +694,11 @@ class Intelligence:
         return Decimal(str(shadow["suggested_target"]))
 
     def news_signals(
-        self, events: list[Event], stamp: datetime, quote: Quote | None
+        self,
+        events: list[Event],
+        stamp: datetime,
+        quote: Quote | None,
+        review: dict[str, str] | None = None,
     ) -> tuple[list[Signal], list[Event]]:
         valid = [
             event
@@ -709,31 +713,34 @@ class Intelligence:
         relevant_uncertain = 0
         excluded: dict[str, int] = {}
 
-        def skip(reason: str) -> None:
+        def skip(item: Event, reason: str) -> None:
             excluded[reason] = excluded.get(reason, 0) + 1
+            if review is not None:
+                review[item.id] = reason
 
+        valid_ids = {item.id for item in valid}
         for item in events:
-            if item not in valid:
-                skip("quarantine" if item.status != "valid" else "timing or expired")
+            if item.id not in valid_ids:
+                skip(item, "quarantine" if item.status != "valid" else "timing or expired")
         for event in sorted(valid, key=lambda event: (event.processed_at, event.id)):
             extraction = event.extraction
             doc = event.document
             if not extraction or doc.novelty != "original":
-                skip("missing extraction or repost")
+                skip(event, "missing extraction or repost")
                 continue
             if extraction.event_type == "macro" or extraction.asset_scope == "unrelated":
-                skip("macro" if extraction.event_type == "macro" else "unrelated")
+                skip(event, "macro" if extraction.event_type == "macro" else "unrelated")
                 continue
             if min(extraction.relevance, extraction.extraction_reliability) < 0.5:
-                skip("low relevance or reliability")
+                skip(event, "low relevance or reliability")
                 continue
             if not doc.verified_source and not canonical_link(
                 doc.url, PRESS_NEWS_HOSTS.get(doc.source, ())
             ):
-                skip("source outside allowlist")
+                skip(event, "source outside allowlist")
                 continue
             if extraction.directional_implication not in {"bullish", "bearish"}:
-                skip("direction withheld")
+                skip(event, "direction withheld")
                 relevant_uncertain += 1
                 continue
             by_claim = primary_by_claim if doc.verified_source else press_by_claim
@@ -741,6 +748,15 @@ class Intelligence:
         primary = list(primary_by_claim.values())
         press = _distinct_press_events(list(press_by_claim.values()), primary_by_claim)
         news = sorted([*primary, *press], key=lambda event: (event.processed_at, event.id))
+        if review is not None:
+            for item in valid:
+                review.setdefault(item.id, "duplicate or linked coverage")
+            for item in news:
+                review[item.id] = (
+                    "included · primary"
+                    if item.document.verified_source
+                    else "included · press at reduced weight"
+                )
         latest = news[-1] if news else None
         signed = []
         reliabilities = []
@@ -924,7 +940,10 @@ class Intelligence:
             asyncio.to_thread(self.store.news_timeline, stamp, 15),
             asyncio.to_thread(self.store.recent_news_events, stamp, 60),
         )
-        news_signals, confirmed = await asyncio.to_thread(self.news_signals, events, stamp, quote)
+        review: dict[str, str] = {}
+        news_signals, confirmed = await asyncio.to_thread(
+            self.news_signals, events, stamp, quote, review
+        )
         if (
             quote
             and quote.source == "OKX_EEA_PUBLIC"
@@ -1138,6 +1157,7 @@ class Intelligence:
             )
         await asyncio.to_thread(self.store.save, "score_events", uuid.uuid4().hex, stamp, snapshot)
         self.snapshot = snapshot | {
+            "news_review": review,
             "recent_news": doc_rows,
             "news_stories": [story.model_dump(mode="json") for story in stories],
             "recent_events": [

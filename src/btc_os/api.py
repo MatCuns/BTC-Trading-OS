@@ -135,7 +135,11 @@ def create_app(
                 raise HTTPException(503, "Decision history unavailable") from None
 
     @app.get("/api/research")
-    async def research(hours: int = Query(default=24, ge=1, le=72)) -> dict[str, Any]:
+    async def research(
+        hours: int = Query(default=24, ge=1, le=72), until: datetime | None = None
+    ) -> dict[str, Any]:
+        if until is not None and (until.tzinfo is None or until > now()):
+            raise HTTPException(422, "A past timestamp with time zone is required")
         if not engine.reconciled:
             return {"status": "unavailable"}
         cost = float(2 * (config.taker_fee + config.slippage_bps / 10_000))
@@ -148,7 +152,7 @@ def create_app(
             try:
                 async with reports_lock:
                     history, ledger, window, paths = await asyncio.to_thread(
-                        paper_window, storage.engine, ledger.instrument, now(), hours
+                        paper_window, storage.engine, ledger.instrument, until or now(), hours
                     )
             except (SQLAlchemyError, ValueError, KeyError):
                 return {"status": "history_unavailable"}

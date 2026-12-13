@@ -597,7 +597,10 @@ def test_press_can_move_news_but_never_supplies_a_timing_confirmation(tmp_path, 
         monkeypatch.setattr(
             intel.store, "reference", Mock(return_value=quote("65000", stamp=stamp))
         )
-        signals, confirmed = intel.news_signals([press, identical_coverage], stamp, current)
+        review = {}
+        signals, confirmed = intel.news_signals([press, identical_coverage], stamp, current, review)
+        assert review[press.id] == "included · press at reduced weight"
+        assert review[identical_coverage.id] == "duplicate or linked coverage"
         assert signals[1].supporting_event_ids == [press.id]
         assert signals[1].values["observed_move_bps"] < -60
         assert not confirmed

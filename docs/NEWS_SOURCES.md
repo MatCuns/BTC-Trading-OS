@@ -4,6 +4,12 @@ In R3, il giudizio di una fonte primaria o di una testata autorizzata può entra
 
 Registro della copertura prevista per R2 Intelligence e per il sistema finale. La priorità è l'impatto su Bitcoin. Le notizie sull'ecosistema crypto o sull'AI entrano nel contesto quando riguardano il mercato BTC, la liquidità, la custodia, la regolamentazione o la sicurezza dei protocolli.
 
+## Audit in R3.1
+
+La timeline mostra il giudizio estratto e, per i 60 eventi recenti esaminati, l'esito della selezione per News con rilevanza e affidabilità. Un articolo può avere una direzione ma essere escluso dal calcolo. Le ragioni aggregate in News evidence descrivono il primo filtro che ha scartato ciascun evento. Il contributo al fattore può anche annullarsi fra direzioni opposte.
+
+`python scripts/check_direction.py` confronta su un'istanza Ollama locale dedicata due prompt sugli stessi dieci testi sintetici. Il campo eligible applica solo i criteri di contenuto. Tempi, duplicati e provenienza sono verificati nel motore. I risultati sono diagnostici e non misurano il rendimento.
+
 ## Cosa legge il candidato R2
 
 Con Intelligence attiva e feed OKX sono configurati **Federal Reserve, BLS, BEA, BCE, Coinbase Status, OpenAI News, CoinDesk e Decrypt**. Coinbase Status copre lo stato operativo del servizio e OpenAI News è il canale primario di OpenAI. Le voci CoinDesk e Decrypt conservano la provenienza di ciascuna testata e compaiono come `Unconfirmed coverage` nella timeline. Qwen classifica anche queste voci quando l'estrazione locale è attiva. Un singolo articolo originale idoneo di queste due testate può contribuire al fattore News in shadow. Il fattore macro e il filtro di timing usano fonti primarie.

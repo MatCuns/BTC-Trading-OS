@@ -43,9 +43,10 @@ type Intel = {
     inputs?: Record<string, string>;
     experts?: Evidence[];
     recent_news?: Document[];
+    news_review?: Record<string, string>;
     news_stories?: NewsStory[];
     recent_events?: {reason?:string; id: string; status: string; processed_at: string; extraction: {
-        directional_implication: string; quoted_claim: string; uncertainty_reason: string
+        directional_implication: string; quoted_claim: string; uncertainty_reason: string; relevance?: number; extraction_reliability?: number
     } | null}[];
     shadow?: {
         raw_target: number;
@@ -109,6 +110,8 @@ export function Intelligence() {
             <strong>{document.title}</strong>
             <p>{label(document.source)}{document.verified_source === false && ' · Unconfirmed coverage'} · {label(document.novelty)} · Published {timestamp(document.published_at)} · Observed {timestamp(document.first_seen_at)}</p>
             {event && <p>{event.extraction?.directional_implication ?? event.status} · Analyzed {timestamp(event.processed_at)}</p>}
+            {event && state.news_review?.[event.id] && <p>News · {state.news_review[event.id]}
+                {event.extraction && <> · BTC relevance {number(event.extraction.relevance)} · Extraction reliability {number(event.extraction.extraction_reliability)}</>}</p>}
             {event?.reason && <p>{label(event.reason)}</p>}
             {event?.extraction?.uncertainty_reason && <p>{event.extraction.uncertainty_reason}</p>}
             {event?.extraction?.quoted_claim && <blockquote>{event.extraction.quoted_claim}</blockquote>}

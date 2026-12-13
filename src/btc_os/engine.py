@@ -179,13 +179,18 @@ class TradingEngine:
         if (
             old
             and old.inst_id != instrument.inst_id
-            and (self.ledger.account.quantity or self.pending())
+            and (self.ledger.account.quantity or self.pending() or self.ledger.reverse)
         ):
             raise RiskRejected(
                 "Instrument changed with open exposure: manual reconciliation required"
             )
         if old and self.ledger.account.quantity and old.model_dump() != instrument.model_dump():
             raise RiskRejected("Contract metadata changed while position open")
+        if old and old.inst_id != instrument.inst_id:
+            self.quote = None
+            self.history.clear()
+            self.strategy = ReferenceStrategy()
+            self.last_reference = {}
         self.ledger.instrument = instrument
 
     def pending(self) -> list[Order]:
@@ -366,6 +371,21 @@ class TradingEngine:
                     for order in self.pending():
                         if not order.reduce_only:
                             order.status = "CANCELLED"
+            if strategy is False:
+                # A deferred opposite entry can outlive the cycle that created it.
+                # Preserve manual orders and every protective/closing leg.
+                if self.ledger.reverse and self.ledger.reverse.get("audit") is not None:
+                    self.ledger.reverse = None
+                    self.decision("CANCEL", "Strategy disabled before reverse entry")
+                automated = {
+                    d["decision_id"]
+                    for d in self.ledger.decisions
+                    if d.get("origin") == "reference"
+                }
+                for order in self.pending():
+                    if not order.reduce_only and order.decision_id in automated:
+                        order.status = "CANCELLED"
+                        self.decision("CANCEL", "Strategy disabled during entry", order.client_id)
             if strategy is not None:
                 self.ledger.account.strategy_enabled = strategy
             self.decision(
@@ -472,7 +492,11 @@ class TradingEngine:
                     req = TargetRequest.model_validate(self.ledger.reverse["request"])
                     reverse_audit = self.ledger.reverse.get("audit")
                     if reverse_audit is not None:
-                        reverse_audit = dict(reverse_audit)
+                        reverse_audit = dict(
+                            reverse_audit,
+                            current_contracts=str(a.quantity),
+                            quote_at=quote.timestamp.isoformat(),
+                        )
                     self.ledger.reverse = None
                     self.ledger.requests.pop(req.client_id, None)
                     try:

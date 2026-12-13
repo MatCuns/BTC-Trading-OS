@@ -98,13 +98,20 @@ function ResearchCurve({points}: {points: CurvePoint[]}) {
 
 export function Research() {
     const [hours,setHours]=useState(24);
+    const [until,setUntil]=useState('');
     const [stats, setStats] = useState<ResearchState | null>(null);
     useEffect(() => {
         setStats(null);
         let active = true;
         const controller = new AbortController();
         const update = () => {
-            void fetch('/api/research?hours='+hours, {signal: controller.signal}).then(response => {
+            const query = new URLSearchParams({hours:String(hours)});
+            if (until) {
+                const end = new Date(until);
+                if (!Number.isFinite(end.getTime())) { setStats({status:'invalid_time'}); return; }
+                query.set('until', end.toISOString());
+            }
+            void fetch('/api/research?'+query, {signal: controller.signal}).then(response => {
                 if (!response.ok) throw new Error('Research unavailable');
                 return response.json();
             }).then(data => { if (active) setStats(data); }).catch(() => { if (active) setStats(null); });
@@ -112,12 +119,14 @@ export function Research() {
         update();
         const timer = setInterval(update, 60000);
         return () => { active = false; controller.abort(); clearInterval(timer); };
-    }, [hours]);
+    }, [hours,until]);
 
     const attribution = stats?.completed_trade_attribution;
     return <section className="panel">
         <div className="panel-heading"><strong>Research and attribution</strong><span className="tag">PAPER</span></div>
-        <div className="audit-tools"><span>Completed minutes</span>{[1,6,24,72].map(h=><button key={h} aria-pressed={hours===h} onClick={()=>setHours(h)}>{h}h</button>)}</div>
+        <div className="audit-tools"><span>Completed minutes</span>{[1,6,24,72].map(h=><button key={h} aria-pressed={hours===h} onClick={()=>setHours(h)}>{h}h</button>)}
+            <label>Until (local) <input type="datetime-local" value={until} onChange={e=>setUntil(e.target.value)}/></label>
+            <button onClick={()=>setUntil('')}>Now</button></div>
         {stats?.start && stats.end ? <p className="system-message">{new Date(String(stats.start)).toLocaleString()} – {new Date(String(stats.end)).toLocaleString()} · PostgreSQL · All PAPER activity</p> : null}
         {stats?.status==='ready' ? <div className="details">{Object.entries(labels).map(([key, label]) =>
             <div key={key}><span>{label}</span><code>{metric(key, stats[key])}</code></div>

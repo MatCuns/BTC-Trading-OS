@@ -2,7 +2,7 @@
 
 Aggiornato il 13 dicembre 2026. **R3.1 PAPER** parte da [main dopo la PR 19](https://github.com/MatCuns/BTC-Trading-OS/commit/c7b1e23d5d2d71dffdeb5528252bdc1633ca7b36). Il collaudo di R3.0 ha mostrato una perdita di riconciliazione durante il test lungo, risolta al riavvio. La causa storica resta ignota. Il monitoraggio successivo ha raccolto 1.919 campioni sani in 16 ore. Il ciclo PAPER ha prodotto ordini simulati e HOLD regolari. Lo storico 0.3.0 non identifica sempre quale soglia abbia imposto il flat.
 
-La [procedura di aggiornamento](START_HERE.md) porta la diagnostica su 0.3.1. Restano da verificare sullo Xeon le soglie registrate, le fonti alternative, i costi per finestra e il recupero Windows. L'accesso DEMO per lo strumento esatto è separato. LIVE resta disabilitato. [Roadmap R3](R3_ROADMAP.md).
+La [procedura di aggiornamento](START_HERE.md) porta la diagnostica su 0.3.1. La CI di [PR 20](https://github.com/MatCuns/BTC-Trading-OS/pull/20) ha verificato su Windows il passaggio da una configurazione di prova con chiave fittizia, avvio e arresto. Restano da verificare sullo Xeon le soglie registrate, le fonti alternative, i costi per finestra e il recupero Windows. L'accesso DEMO per lo strumento esatto è separato. LIVE resta disabilitato. [Roadmap R3](R3_ROADMAP.md).
 
 | Fase | Stato | Evidenza |
 | --- | --- | --- |
