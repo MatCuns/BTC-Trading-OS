@@ -1,5 +1,23 @@
 # Procedura server — PAPER su Windows
 
+## Profilo Windows R3.2
+
+In una nuova cartella `UPGRADE_R3.bat` cerca `C:\BTC-Quant-OS-R31\.env` e poi `C:\BTC-Quant-OS-R3\.env`. Per scegliere una fonte diversa specificare `-Previous` come sotto. Conserva connessione, percorsi, feed e limiti di rischio. Modifica solo la copia. Con un file già presente nella nuova cartella riprende la configurazione senza sovrascriverla. Verificare che variabili di processo Windows non prevalgano sui valori locali. Il profilo imposta
+
+```dotenv
+BTC_PAPER_STRATEGY=multifactor
+BTC_STRATEGY_ENABLED=false
+BTC_INTEL_ENABLED=true
+BTC_INTEL_OLLAMA_ENABLED=true
+BTC_INTEL_OLLAMA_CPU_ONLY=false
+BTC_INTEL_PAPER_FILTER_ENABLED=false
+BTC_INTEL_X_BUDGET_ACCEPTED=false
+```
+
+L'opzione CPU_ONLY disattivata permette l'uso della GPU senza garantirne il caricamento integrale. L'uso di FRED dipende dalla chiave locale e dai dati disponibili. Servono almeno 21 rendimenti giornalieri allineati. Senza consenso con data certa Macro può restare privo di punteggio. Il vecchio filtro di timing è incompatibile con mf1. Un avvio da sorgente senza profilo usa reference.
+
+Il monitor legge le API locali ogni cinque minuti e riepiloga le ultime 30 ore. Il tempo osservato e il numero di campioni attivi sono distinti. Un riavvio del motore non riabilita gli ordini. Un'interruzione del monitor richiede una nuova finestra per ottenere 30 ore complete. Conservare i report in locale e fuori da Git. Nessuna chiave OKX richiesta. [Istruzioni](START_HERE.md).
+
 ## Aggiornamento R3.1
 
 Usare la [procedura R3.1](START_HERE.md) a istanza ferma. Il BAT legge solo la configurazione precedente e conserva il database. Per una cartella di partenza diversa usare `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\upgrade_r3.ps1 -Previous 'D:\VecchiaR3'`. Se nella nuova cartella esiste già .env, il wizard la conserva. Impostare eventualmente `BTC_INTEL_FRED_KEY` solo in locale. Serve una chiave personale FRED, senza credenziali OKX. Per il rollback arrestare la nuova istanza, verificare i task di avvio e tornare alla precedente mantenendo un solo processo per DB.

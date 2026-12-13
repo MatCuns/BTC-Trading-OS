@@ -50,3 +50,4 @@ test-results/
 .runtime/
 reports/
 release/
+PAPER_trial_*

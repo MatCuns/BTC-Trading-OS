@@ -11,6 +11,7 @@ from uuid import uuid4
 from btc_os.brokers import InternalPaperBroker
 from btc_os.config import Settings
 from btc_os.domain import Account, Instrument, Ledger, Order, Quote, TargetRequest, now
+from btc_os.multifactor import multifactor_target
 from btc_os.risk import RiskEngine, RiskRejected
 from btc_os.storage import Store
 
@@ -22,6 +23,7 @@ class ReferenceStrategy:
 
     def __init__(self) -> None:
         self.audit: dict[str, Any] = {}
+        self.session = uuid4().hex
         self.prices: deque[float] = deque(maxlen=60)
 
     def target(self, price: Decimal) -> Decimal:
@@ -85,6 +87,7 @@ class TradingEngine:
         self.last_strategy = now()
         self.last_fault: dict[str, str | None] | None = None
         self.last_reference: dict[str, Any] = {}
+        self.factor_snapshot: Callable[[], dict[str, Any]] = lambda: {}
         self.reference_entry_cap: Callable[[Quote, Decimal], Decimal] | None = None
 
     def guarded_reference_target(self, quote: Quote, requested: Decimal) -> Decimal | None:
@@ -277,10 +280,12 @@ class TradingEngine:
                 "HOLD",
                 "Target already reached"
                 if audit is None
-                else f"{audit['signal'].replace('_', ' ')} · target {request.target}× reached",
+                else f"{audit.get('factor_reason', audit['signal']).replace('_', ' ')} · target {request.target}× reached",
                 request.client_id,
             )
-            self.ledger.decisions[-1]["origin"] = "reference" if audit is not None else "manual"
+            self.ledger.decisions[-1]["origin"] = (
+                self.settings.paper_strategy if audit is not None else "manual"
+            )
             return []
         if reverse:
             self.ledger.reverse = {"request": body, "created_at": now().isoformat(), "audit": audit}
@@ -300,7 +305,9 @@ class TradingEngine:
         decision_id = self.decision(
             action, f"Target {request.target}x; PAPER simulation", request.client_id
         )
-        self.ledger.decisions[-1]["origin"] = "reference" if audit is not None else "manual"
+        self.ledger.decisions[-1]["origin"] = (
+            self.settings.paper_strategy if audit is not None else "manual"
+        )
         if reverse_open and audit is not None:
             self.ledger.decisions[-1]["reference"] = audit
         stop = instrument.round_price(
@@ -380,7 +387,7 @@ class TradingEngine:
                 automated = {
                     d["decision_id"]
                     for d in self.ledger.decisions
-                    if d.get("origin") == "reference"
+                    if d.get("origin") in {"reference", "multifactor"}
                 }
                 for order in self.pending():
                     if not order.reduce_only and order.decision_id in automated:
@@ -466,6 +473,29 @@ class TradingEngine:
                             )
                         )
                 for o in self.pending():
+                    if not o.reduce_only and self.settings.paper_strategy == "multifactor":
+                        prior = next(
+                            (
+                                d
+                                for d in reversed(self.ledger.decisions)
+                                if d["decision_id"] == o.decision_id
+                            ),
+                            None,
+                        )
+                        if prior and prior.get("origin") == "multifactor":
+                            _, check = multifactor_target(
+                                D(prior["reference"]["raw_target"]),
+                                a.quantity,
+                                self.factor_snapshot(),
+                                quote.inst_id,
+                                now(),
+                            )
+                            if check["factor_reason"] != "confirmed":
+                                o.status = "CANCELLED"
+                                self.decision(
+                                    "CANCEL", "Factor confirmation lost during entry", o.client_id
+                                )
+                                continue
                     if (
                         now() - o.created_at
                     ).total_seconds() > self.settings.order_timeout_seconds and o.reason not in {
@@ -527,7 +557,26 @@ class TradingEngine:
                     else:
                         cid = uuid4().hex
                         try:
+                            if self.settings.paper_strategy == "multifactor":
+                                target, detail = multifactor_target(
+                                    target,
+                                    a.quantity,
+                                    self.factor_snapshot(),
+                                    quote.inst_id,
+                                    self.last_strategy,
+                                )
+                                audit.update(detail, session=self.strategy.session)
+                                audit["one_way_bp"] = float(
+                                    self.settings.taker_fee * 10000
+                                    + self.settings.slippage_bps
+                                    + (quote.ask - quote.bid) * 10000 / (quote.ask + quote.bid)
+                                )
                             guarded = self.guarded_reference_target(quote, target)
+                            if audit.get("factor_reason") == "hold_without_increase" and (
+                                abs(target) * equity
+                                >= abs(a.quantity) * i.contract_btc * quote.last
+                            ):
+                                guarded = None
                             audit["target"] = str(guarded) if guarded is not None else None
                             audit["filter_enabled"] = self.settings.intel_paper_filter_enabled
                             if guarded is not None:
@@ -535,12 +584,20 @@ class TradingEngine:
                                     TargetRequest(client_id=cid, target=guarded), audit=audit
                                 )
                             else:
-                                self.decision("HOLD", "Reference entry cap · no increase", cid)
+                                self.decision(
+                                    "HOLD",
+                                    "Weak agreement · no increase"
+                                    if audit.get("policy")
+                                    else "Reference entry cap · no increase",
+                                    cid,
+                                )
                         except RiskRejected as exc:
                             if not self.persistence_ok:
                                 raise
                             self.decision("BLOCKED", str(exc), cid)
-                    self.ledger.decisions[-1].update(origin="reference", reference=audit)
+                    self.ledger.decisions[-1].update(
+                        origin=self.settings.paper_strategy, reference=audit
+                    )
                     self.last_reference = audit | {
                         "action": self.ledger.decisions[-1]["action"],
                         "reason": self.ledger.decisions[-1]["reason"],
@@ -608,6 +665,7 @@ class TradingEngine:
             "risk_flags": flags,
             "reason": self.reason,
             "reference": {
+                "strategy": self.settings.paper_strategy,
                 "gate": "reconciliation_required"
                 if not self.reconciled
                 else "strategy_off"

@@ -1,11 +1,15 @@
 # Matteo: inizia da qui
 
-## Da R3.0 a R3.1 su Windows
+## R3.2 • Un solo collaudo PAPER da R3.0 o R3.1
 
-1. Scarica la [build compilata con checksum](https://github.com/MatCuns/BTC-Trading-OS/releases/tag/v0.3.1-live-gated). Estrai in una cartella nuova. Il pacchetto contiene già la UI.
-2. Sulla vecchia istanza disattiva la strategia e blocca gli ingressi. Verifica posizioni e ordini simulati prima dello stop. Ferma il precedente watchdog o eventuali avvii pianificati e usa `STOP_PAPER.bat` con lo stesso account e livello di privilegi dell'avvio. Conserva la vecchia cartella e un backup verificato.
-3. Dalla nuova cartella fai doppio clic su `UPGRADE_R3.bat`. Importa la configurazione da `C:\BTC-Quant-OS-R3`, permette di incollare la chiave FRED nel campo nascosto e avvia i controlli PAPER. Invio conserva la configurazione. Il percorso è riprendibile. Vedi [operazioni](OPERATIONS.md).
-4. Controlla versione 0.3.1, DB riconciliato, kill inserito, strategia spenta e LIVE disabilitato. In System scegli una fine locale e togli Hide HOLD per esaminare le decisioni. In Analytics confronta gli intervalli effettivi. Verifica Intelligence e stato delle fonti. La configurazione dell'esecuzione resta manuale.
+1. Scarica lo [ZIP compilato e il checksum](https://github.com/MatCuns/BTC-Trading-OS/releases/tag/v0.3.2-live-gated). Estrai in una cartella nuova, per esempio `C:\BTC-Quant-OS-R32`. Node non serve.
+2. Sulla vecchia istanza disattiva la strategia e blocca gli ingressi. Verifica le posizioni e gli ordini PAPER. Ferma il vecchio watchdog e gli avvii pianificati. Esegui `STOP_PAPER.bat` con lo stesso account e livello di privilegi dell'avvio. Conserva la cartella e un backup verificato.
+3. Lascia PostgreSQL e Ollama attivi con `qwen3:1.7b` disponibile. Nella nuova cartella usa `UPGRADE_R3.bat`. Importa il file di configurazione di R31, se presente nel percorso standard, altrimenti di R3. Inserisci una chiave FRED personale nel campo nascosto oppure premi Invio per conservare quella già presente. La procedura è riprendibile. Vedi [operazioni](OPERATIONS.md).
+4. Controlla versione 0.3.2, INTERNAL PAPER, DB riconciliato, feed pubblico OKX fresco, strategia Multifactor spenta, kill inserito e LIVE disabilitato. Verifica in Intelligence Ollama e le fonti. Per il test parti senza ordini o posizioni. Seleziona Multifactor strategy e poi Unlock PAPER execution. I campi di ordine manuale vanno lasciati stare.
+5. Avvia `TEST_PAPER_30H.bat`. Lascia bot e monitor accesi. Dopo 60 campioni validi iniziano i confronti. In System puoi visualizzare le decisioni e la stima sui target. In Analytics trovi i risultati degli eseguiti. Il monitor scrive `PAPER_trial_…Z.zip` accanto al BAT. Condividi solo lo ZIP del report. Contiene anche equity e costi simulati. Se il monitor si interrompe resta il file dei campioni nella sottocartella.
+6. Il monitor opera in sola lettura. Alla scadenza la strategia resta nello stato corrente. Se vuoi terminare la prova, disattivala, blocca gli ingressi e verifica le eventuali posizioni e gli ordini ancora aperti. Il kill switch da solo non liquida la posizione.
+
+Le sezioni sottostanti descrivono i collaudi precedenti e le procedure separate. Per il test R3.2 basta la sequenza sopra.
 
 ## Collaudo della build R3 sullo Xeon
 

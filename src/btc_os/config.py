@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     backup_root: Path = Path(".runtime-backup")
     feed_mode: Literal["okx", "fixture"] = "okx"
     strategy_enabled: bool = False
+    paper_strategy: Literal["reference", "multifactor"] = "reference"
     intel_enabled: bool = False
     intel_ollama_enabled: bool = False
     intel_ollama_cpu_only: bool = False
@@ -40,6 +41,12 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def postgres_only(self) -> "Settings":
+        if self.paper_strategy == "multifactor" and (
+            not self.intel_enabled or self.intel_paper_filter_enabled
+        ):
+            raise ValueError(
+                "Multifactor PAPER requires Intelligence and the separate legacy cap off"
+            )
         if not self.database_url.get_secret_value().startswith("postgresql+psycopg://"):
             raise ValueError("Production storage must be PostgreSQL with psycopg")
         if any(

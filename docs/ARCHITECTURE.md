@@ -1,5 +1,15 @@
 # Architettura — INTERNAL_PAPER e R2 Intelligence
 
+## R3.2 • Politica sperimentale mf1
+
+Il motore mantiene il trend a 10/60 campioni della Reference. A ogni decisione rilegge l'ultimo snapshot Intelligence salvato per lo stesso strumento, vecchio al massimo 90 secondi. Ricalcola i pesi con i fattori disponibili, già osservati e ancora validi. Un segnale direzionale deve avere osservazioni e qualità positiva. Un campione incompleto, duplicato, futuro, scaduto o di altro strumento non autorizza ingressi. Il ciclo non attende rete o LLM.
+
+Per entrare al target della Reference, al massimo ±0,25×, occorrono copertura almeno 10%, netto corretto per copertura almeno 0,02 nel verso del trend e almeno due contributi concordi, fra cui microstruttura, derivati o ampiezza crypto. I contributi non sono necessariamente indipendenti. News può cambiare l'esito. Una rilevanza elevata da sola non basta. Parametri di prova senza calibrazione economica.
+
+Con trend flat, cambio di verso, netto contrario di almeno 0,02, copertura insufficiente o perdita dello snapshot l'obiettivo è zero. A conferma debole e dati validi può restare una posizione nello stesso verso senza aumentarla. Gli ingressi parziali perdono il residuo se viene meno la conferma. Un'inversione richiede una nuova decisione dopo la chiusura. Rischio, stop, kill switch e ordini manuali conservano i controlli esistenti.
+
+System calcola la somma dei rendimenti semplici fra due prezzi consecutivi pesati con il target iniziale. Sottrae a ogni variazione assoluta di target la fee taker, lo slippage configurato e metà spread. Conta ingresso e uscita di ogni segmento. I segmenti cambiano con sessione, strumento o intervallo fuori da 58–90 secondi. Le stime includono HOLD indipendentemente dal filtro UI e sono omesse oltre il limite di lettura. Escludono funding, stop intraminuto, lotti, esecuzioni parziali e rifiuti. Analytics resta il riferimento per gli eseguiti PAPER. La voce Shadow decision mostra ancora la proposta separata del filtro storico.
+
 ## Traccia PAPER e storico in R3.1
 
 Il motore salva nella decisione JSON l'origine e, per la strategia, i campioni, il trend fra media breve e lunga, la volatilità RMS, le soglie, il target grezzo e quello dopo il filtro. Le decisioni di Intelligence hanno una cadenza propria. Il loro score aggregato rimane in osservazione. Il filtro sperimentale può limitare un ingresso se esplicitamente abilitato.

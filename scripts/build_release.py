@@ -26,7 +26,7 @@ root = Path(__file__).resolve().parents[1]
 output = root / "release"
 output.mkdir(exist_ok=True)
 version = (
-    "v0.3.1-live-gated"
+    "v0.3.2-live-gated"
     if args.r3_final
     else "v0.2.0-r2-final-rc1"
     if args.r2_final_rc
@@ -68,6 +68,9 @@ if args.r3_final:
             "START_PAPER.bat",
             "STOP_PAPER.bat",
             "UPGRADE_R3.bat",
+            "TEST_PAPER_30H.bat",
+            "scripts/paper_trial.py",
+            "src/btc_os/multifactor.py",
             "scripts/upgrade_r3.ps1",
             "src/btc_os/paper_history.py",
             "frontend/dist/index.html",

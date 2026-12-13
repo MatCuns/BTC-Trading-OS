@@ -10,6 +10,7 @@ from sqlalchemy.engine import Engine
 from btc_os.domain import Account, Fill, Instrument, Ledger, Order
 from btc_os.engine import ReferenceStrategy
 from btc_os.intel.research import completed_episodes
+from btc_os.multifactor import paired_targets
 
 # The time indexes allow a single seek into each minute, even after months of ticks.
 _MINUTES = text("""
@@ -191,6 +192,7 @@ def decision_history(
         ):
             rows.append(r)
     result = []
+    samples = []
     for r in reversed(rows):
         item = r.payload
         if (
@@ -212,6 +214,13 @@ def decision_history(
                 item["inferred_reference"] = strategy.audit
         else:
             previous = None
+        audit = item.get("reference") or {}
+        if r.timestamp >= start and audit.get("policy") == "mf1":
+            samples.append(audit)
         if r.timestamp >= start and (not changes_only or item["action"] != "HOLD"):
             result.append(item)
-    return {"rows": result[-500:][::-1], "truncated": len(rows) > 5000 or len(result) > 500}
+    return {
+        "comparison": paired_targets(samples) if len(rows) <= 5000 else None,
+        "rows": result[-500:][::-1],
+        "truncated": len(rows) > 5000 or len(result) > 500,
+    }

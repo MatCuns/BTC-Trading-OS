@@ -51,6 +51,8 @@ def create_app(
         if config.intel_enabled and start_feed and isinstance(storage, PostgresStore)
         else None
     )
+    if intelligence and config.paper_strategy == "multifactor":
+        engine.factor_snapshot = lambda: intelligence.snapshot
     if intelligence and config.intel_paper_filter_enabled:
         engine.reference_entry_cap = intelligence.reference_entry_cap
     log = configure_logs(config.data_root)
