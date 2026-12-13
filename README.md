@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Stage: R2 Intelligence candidate" src="https://img.shields.io/badge/stage-R2_Intelligence_candidate-4fe0b6?style=flat-square" />
+  <img alt="Stage: R3.1 PAPER validation" src="https://img.shields.io/badge/stage-R3.1_PAPER_validation-4fe0b6?style=flat-square" />
   <img alt="Platform target: Windows" src="https://img.shields.io/badge/platform-Windows-56c7ff?style=flat-square" />
   <img alt="Initial mode: PAPER" src="https://img.shields.io/badge/initial_mode-PAPER-4fe0b6?style=flat-square" />
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-a6b7d0?style=flat-square" /></a>
@@ -22,7 +22,7 @@
 
 The target: a Windows server that collects data around the clock, trades in a realistic internal paper environment, explains each decision and remains observable through a React dashboard. Local AI structures news and events; deterministic code owns orders, accounting and risk.
 
-> **Current stage — R2 Intelligence in PAPER validation.** R1 `v0.1.0-paper` and the earlier R2-Replay candidate were exercised on the Windows server. R2 adds six conditional factor scores, linked coverage, point-in-time evaluation and a cost-adjusted research view. Qwen3 1.7B Q4_K_M is the local extractor. Hardware acceptance and statistical validation have separate gates. [Status and evidence](docs/STATUS.md)
+> **Current stage — R3.1 PAPER validation.** The reference strategy runs in the internal simulator. Intelligence scores news and other factors in shadow. Qwen3 1.7B Q4_K_M extracts claims locally. Xeon acceptance, strategy evaluation and DEMO eligibility remain open. LIVE is disabled. [Status and evidence](docs/STATUS.md)
 
 ## The terminal we are building
 
@@ -69,10 +69,15 @@ R2 writes its suggested target and reasoning to the audit trail. The determinist
 | **R1 · Paper core** | Live public feed, internal broker, ledger, risk controls, first UI and guided Windows setup | Published as `v0.1.0-paper`; core checks passed on the Windows server |
 | **R2 · Intelligence** | Optional local AI, collectors, shadow scores, weekly market profiles and research views | Model selected; PAPER integration, news coverage and calibration open |
 | **R3 · Operations** | Anticipatory News in shadow, Windows recovery, isolated OKX DEMO orders and live-readiness gates | Software implemented · [Xeon acceptance and evidence](docs/R3_ROADMAP.md) |
+| **R3.1 · PAPER audit** | Decision thresholds, time-windowed costs, provider diagnostics and guarded Windows upgrade | [Upgrade from R3.0](docs/START_HERE.md) · Xeon validation pending |
 
 Development agents are authorized to implement, verify and merge their own requested changes. Passing applicable checks is required; a merge does not automatically deploy software to the server or activate real-money trading.
 
-## Start PAPER on a new Windows machine
+## Upgrade the R3.0 Windows installation
+
+[Download the R3.1 ZIP and checksum](https://github.com/MatCuns/BTC-Trading-OS/releases/tag/v0.3.1-live-gated). Follow [the upgrade instructions](docs/START_HERE.md) to stop the old instance safely and run **UPGRADE_R3.bat** from a new folder. The compiled UI is included. Keep API keys local.
+
+## Start the stable R1 PAPER build on a new Windows machine
 
 Download **BTC-Quant-OS-v0.1.0-paper.zip** from the [PAPER release](https://github.com/MatCuns/BTC-Trading-OS/releases/tag/v0.1.0-paper), extract it on Windows, then double-click **START_PAPER.bat**.
 

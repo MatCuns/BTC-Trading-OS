@@ -9,7 +9,7 @@ function Read-PaperObservation {
     try { $report.health = Invoke-RestMethod 'http://127.0.0.1:8765/api/health' -TimeoutSec 3 } catch { $report.health = 'unreachable' }
     try {
         $intel = Invoke-RestMethod 'http://127.0.0.1:8765/api/intelligence' -TimeoutSec 3
-        $report.intelligence = $intel | Select-Object status, mode, asof_utc, coverage, inputs, runtime_metrics, calibration
+        $report.intelligence = $intel | Select-Object status, mode, asof_utc, coverage, inputs, runtime_metrics, calibration, extractions, news_validation
         $report.sources = @($intel | ForEach-Object { $_.PSObject.Properties['sources'] } |
             ForEach-Object { $_.Value } | Select-Object source, state, detail, errors, successes)
     } catch { $report.intelligence = 'unreachable' }

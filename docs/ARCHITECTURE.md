@@ -1,5 +1,13 @@
 # Architettura — INTERNAL_PAPER e R2 Intelligence
 
+## Traccia PAPER e storico in R3.1
+
+Il motore salva nella decisione JSON l'origine e, per la strategia, i campioni, il trend fra media breve e lunga, la volatilità RMS, le soglie, il target grezzo e quello dopo il filtro. Le decisioni di Intelligence hanno una cadenza propria. Il loro score aggregato rimane in osservazione. Il filtro sperimentale può limitare un ingresso se esplicitamente abilitato.
+
+`GET /api/paper/decisions` accetta hours da 1 a 72, changes_only e until con fuso orario. Restituisce le ultime 500 righe filtrate. Su dati precedenti si stima il segnale solo dopo 60 decisioni compatibili a cadenza di circa un minuto con snapshot coevi. I valori inferiti restano separati e non vengono scritti nel ledger.
+
+`GET /api/research` accetta hours e una fine storica opzionale until. Usa una transazione di sola lettura repeatable read. Gli estremi sono snapshot dei minuti completati disponibili. Il delta dei contatori e i fill nello stesso intervallo determinano costi e turnover. Le posizioni già aperte all'inizio restano nei conti e sono escluse dagli episodi completi. Si campiona il percorso osservato ogni dieci secondi sugli ultimi 100 episodi chiusi. Limite di 10.000 fill e timeout SQL di 4 s per istruzione. Schema 0002 invariato.
+
 Un processo Python 3.12/FastAPI gestisce feed, motore PAPER, rischio e API/WebSocket; PostgreSQL è il secondo servizio. React/TypeScript viene compilato e servito staticamente da FastAPI. Nessun Node persistente, Docker o WSL richiesto sul server. Il candidato R2 aggiunge un task Intelligence facoltativo e può usare Ollama come servizio locale separato.
 
 ## Confini e componenti

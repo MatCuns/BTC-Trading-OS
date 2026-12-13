@@ -3,7 +3,7 @@ import hashlib
 import json
 import math
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -133,11 +133,13 @@ def read_macro(path: Path) -> list[MacroRelease]:
 
 def bls_schedule(content: bytes, asof: datetime) -> list[tuple[datetime, str]]:
     data = re.sub(r"\r?\n[ \t]", "", content.decode("utf-8-sig"))
-    if "BEGIN:VCALENDAR" not in data:
+    if "BEGIN:VCALENDAR" not in data or "END:VCALENDAR" not in data:
         raise ValueError("Invalid BLS calendar")
     upcoming = []
     for event in re.findall(r"BEGIN:VEVENT\r?\n(.*?)\r?\nEND:VEVENT", data, re.S):
-        release = re.search(r"^DTSTART;TZID=US-Eastern:(\d{8}T\d{6})\r?$", event, re.M)
+        release = re.search(
+            r"^DTSTART;TZID=(?:US-Eastern|America/New_York):(\d{8}T\d{6})\r?$", event, re.M
+        )
         name = re.search(r"^SUMMARY:(.+?)\r?$", event, re.M)
         if release and name:
             stamp = (
@@ -148,6 +150,39 @@ def bls_schedule(content: bytes, asof: datetime) -> list[tuple[datetime, str]]:
             if asof <= stamp <= asof + timedelta(days=7):
                 upcoming.append((stamp, normalize(name.group(1))[:160]))
     return sorted(set(upcoming))
+
+
+async def fred_release_dates(client: httpx.AsyncClient, key: str, day: date) -> dict[str, str]:
+    """Dates only. The FRED calendar is neither a time of release nor a forecast."""
+    dates = {}
+    for rid, label in ((10, "CPI"), (50, "Employment Situation")):
+        try:
+            response = await client.get(
+                "https://api.stlouisfed.org/fred/release/dates",
+                params={
+                    "api_key": key,
+                    "file_type": "json",
+                    "release_id": rid,
+                    "realtime_start": day.isoformat(),
+                    "realtime_end": (day + timedelta(days=45)).isoformat(),
+                    "include_release_dates_with_no_data": "true",
+                    "sort_order": "asc",
+                    "limit": 5,
+                },
+                timeout=10,
+            )
+            response.raise_for_status()
+            found = [
+                date.fromisoformat(r["date"])
+                for r in response.json()["release_dates"]
+                if int(r["release_id"]) == rid
+            ]
+            valid = [d for d in found if day <= d <= day + timedelta(days=45)]
+            if valid:
+                dates[f"{label} calendar date (FRED)"] = min(valid).isoformat()
+        except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError):
+            continue
+    return dates
 
 
 async def x_documents(

@@ -31,6 +31,8 @@ async def test_okx_demo_probe_sends_only_signed_test_requests():
     def handle(request):
         assert request.url.host == "eea.okx.com" and request.method == "GET"
         assert request.headers["x-simulated-trading"] == "1"
+        if request.url.path == "/api/v5/account/instruments":
+            assert dict(request.url.params) == {"instType": "FUTURES"}
         message = request.headers["OK-ACCESS-TIMESTAMP"].encode() + b"GET" + request.url.raw_path
         assert (
             request.headers["OK-ACCESS-SIGN"]
@@ -47,6 +49,15 @@ async def test_okx_demo_probe_sends_only_signed_test_requests():
         assert report["orders_enabled"] is False and report["live_enabled"] is False
         with pytest.raises(DemoProbeRejected, match="endpoint_not_allowed"):
             await demo.get("/api/v5/trade/order")
+        replies["/api/v5/account/instruments"] = [
+            {"instId": "BTC-USD_UM_XPERP-310328", "state": "live"},
+            {"instId": "ETH-USD_UM_XPERP-310328", "state": "live"},
+        ]
+        del replies["/api/v5/account/positions"]
+        missing = await demo.probe(instrument)
+        assert not missing["account_instrument_visible"]
+        assert missing["visible_demo_btc_xperps"] == ["BTC-USD_UM_XPERP-310328"]
+        assert missing["instrument_id"] == instrument and not missing["orders_enabled"]
         replies["/api/v5/account/config"][0]["perm"] = "read_only,withdraw"
         with pytest.raises(DemoProbeRejected, match="unexpected_key_permissions"):
             await demo.probe(instrument)

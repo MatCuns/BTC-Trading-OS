@@ -222,6 +222,7 @@ def observed_metrics(
     ledger: Ledger,
     round_trip_cost: float,
     contexts: dict[str, Any] | None = None,
+    paths: list[tuple[datetime, float]] | None = None,
 ) -> dict[str, Any]:
     minute: dict[str, tuple[float, float]] = {}
     marks: dict[str, tuple[datetime, float]] = {}
@@ -235,7 +236,9 @@ def observed_metrics(
     points = list(minute.values())
     result: dict[str, Any] = {
         "return_sample_minutes": len(points),
-        "completed_trade_attribution": attribution(ledger, list(marks.values()), contexts),
+        "completed_trade_attribution": attribution(
+            ledger, list(marks.values()) if paths is None else paths, contexts
+        ),
         "mean_observed_spread_bps": mean(spreads)
         if (
             spreads := [

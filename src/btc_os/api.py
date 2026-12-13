@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Header, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -20,6 +20,7 @@ from btc_os.feed import MarketFeed
 from btc_os.intel.research import completed_episodes, observed_metrics
 from btc_os.intel.service import Intelligence
 from btc_os.observability import RUN_ID, configure_logs
+from btc_os.paper_history import decision_history, paper_window
 from btc_os.risk import RiskRejected
 from btc_os.storage import PostgresStore, Store
 
@@ -105,6 +106,7 @@ def create_app(
             "environment_id": "INTERNAL_PAPER",
             "live_enabled": False,
             "database": engine.persistence_ok,
+            "last_fault": engine.last_fault,
             "reconciled": engine.reconciled,
             "uptime_seconds": (now() - started).total_seconds(),
             "risk_flags": engine.snapshot()["risk_flags"],
@@ -112,12 +114,50 @@ def create_app(
             "feed_message": feed.message,
         }
 
+    reports_lock = asyncio.Lock()
+
+    @app.get("/api/paper/decisions")
+    async def decisions(
+        hours: int = Query(default=24, ge=1, le=72),
+        changes_only: bool = False,
+        until: datetime | None = None,
+    ) -> dict[str, Any]:
+        if until is not None and until.tzinfo is None:
+            raise HTTPException(422, "Time zone required")
+        if not isinstance(storage, PostgresStore):
+            return {"rows": engine.ledger.decisions[-100:][::-1], "truncated": True}
+        async with reports_lock:
+            try:
+                return await asyncio.to_thread(
+                    decision_history, storage.engine, until or now(), hours, changes_only
+                )
+            except SQLAlchemyError:
+                raise HTTPException(503, "Decision history unavailable") from None
+
     @app.get("/api/research")
-    async def research() -> dict[str, Any]:
+    async def research(
+        hours: int = Query(default=24, ge=1, le=72), until: datetime | None = None
+    ) -> dict[str, Any]:
+        if until is not None and (until.tzinfo is None or until > now()):
+            raise HTTPException(422, "A past timestamp with time zone is required")
         if not engine.reconciled:
             return {"status": "unavailable"}
         cost = float(2 * (config.taker_fee + config.slippage_bps / 10_000))
         history, ledger = list(engine.history), engine.ledger.model_copy(deep=True)
+        window: dict[str, Any] = {"source": "session_ticks", "status": "ready"}
+        paths = None
+        if isinstance(storage, PostgresStore):
+            if not ledger.instrument:
+                return {"status": "waiting"}
+            try:
+                async with reports_lock:
+                    history, ledger, window, paths = await asyncio.to_thread(
+                        paper_window, storage.engine, ledger.instrument, until or now(), hours
+                    )
+            except (SQLAlchemyError, ValueError, KeyError):
+                return {"status": "history_unavailable"}
+            if window["status"] != "ready" or not engine.reconciled:
+                return {"status": window["status"] if engine.reconciled else "unavailable"}
         context = {}
         if intelligence and ledger.instrument and (episodes := completed_episodes(ledger)):
             entries = [datetime.fromisoformat(row["start"]) for row in episodes[-60:]]
@@ -125,9 +165,8 @@ def create_app(
                 context = await asyncio.to_thread(
                     intelligence.store.episode_context, ledger.instrument.inst_id, entries
                 )
-        return observed_metrics(history, ledger, cost, context) | {
-            "configured_slippage_bps": float(config.slippage_bps)
-        }
+        report = await asyncio.to_thread(observed_metrics, history, ledger, cost, context, paths)
+        return report | window | {"configured_slippage_bps": float(config.slippage_bps)}
 
     @app.get("/api/intelligence")
     async def intel_state() -> dict[str, Any]:

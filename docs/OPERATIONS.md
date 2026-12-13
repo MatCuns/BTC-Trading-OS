@@ -1,5 +1,13 @@
 # Procedura server — PAPER su Windows
 
+## Aggiornamento R3.1
+
+Usare la [procedura R3.1](START_HERE.md) a istanza ferma. Il BAT legge solo la configurazione precedente e conserva il database. Per una cartella di partenza diversa usare `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\upgrade_r3.ps1 -Previous 'D:\VecchiaR3'`. Se nella nuova cartella esiste già .env, il wizard la conserva. Impostare eventualmente `BTC_INTEL_FRED_KEY` solo in locale. Serve una chiave personale FRED, senza credenziali OKX. Per il rollback arrestare la nuova istanza, verificare i task di avvio e tornare alla precedente mantenendo un solo processo per DB.
+
+Con FRED attivo controllare in Intelligence le serie mancanti e i rendimenti allineati. Occorrono almeno 21 rendimenti comuni per le stime di correlazione. I fine settimana e l'assenza di dati possono limitare la copertura. In caso di 403 il feed generale BLS rimane visibilmente degradato. I tentativi alternativi usano i feed CPI ed Employment Situation. Senza prossima data ICS la [API FRED release dates](https://fred.stlouisfed.org/docs/api/fred/release_dates.html) fornisce solo il giorno delle release 10 e 50. Per la sorpresa macro servono anche dati strutturati con consenso registrato prima della pubblicazione.
+
+Un errore di persistenza blocca gli ingressi. Controllare last_fault, log applicativo e salute DB prima della riconciliazione al riavvio. Esaminare lo stato del watchdog e .runtime/last-recovery.json. Se Windows nasconde il percorso del processo, usare lo stesso livello di privilegi ed evitare la terminazione manuale di PID non verificati.
+
 ## Collaudo R3 Windows e OKX DEMO
 
 - `scripts/watchdog.ps1 -Once` ispeziona il servizio e scrive un esito redatto. Il task `scripts/install_tasks.ps1 -Boot` richiede un account Windows con accesso alla stessa installazione e diritto di eseguire il task all'avvio. Il watchdog controlla ogni 30 secondi e prova a recuperare solo un processo PAPER gestito dopo tre controlli falliti e la verifica dello schema PostgreSQL. `STOP_PAPER.bat` lo mette in pausa. Un avvio manuale riprende la normale operatività. `scripts/install_tasks.ps1 -Boot -Remove` rimuove il task. Il collaudo a boot senza login va registrato sullo Xeon.

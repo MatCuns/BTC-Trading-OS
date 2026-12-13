@@ -1,5 +1,9 @@
 # Compatibilità OKX EEA — R1
 
+## Sonda R3.1
+
+La sonda in sola lettura consulta il [catalogo regionale del conto](https://my.okx.com/docs-v5/en/#trading-account-rest-api-get-instruments) con `GET /api/v5/account/instruments?instType=FUTURES`. Confronta esattamente l'ID richiesto prima di interrogare posizioni e ordini. Se manca restituisce errore, elenca fino a otto X-Perps BTC visibili in stato live sul conto simulato e si arresta. Questo rende diagnosticabile la differenza di scadenza associata a 51001. Nessuna autorizzazione al trading è dedotta dal catalogo.
+
 ## Verifica DEMO R3
 
 Documentazione EEA ricontrollata il 7 dicembre 2026. La REST DEMO usa `https://eea.okx.com` e l'header `x-simulated-trading: 1`. Il WebSocket privato DEMO documentato è `wss://wseeapap.okx.com/ws/v5/private`. Il probe read-only R3 firma anche la query string e lascia le chiavi sul PC. Il percorso ordini richiede Futures/net mode e visibilità conto del prodotto lineare `FUTURES/xperp` selezionato. Usa aperture FOK con SL allegato, riduzioni IOC reduce-only, revoca di ordini noti, `GET` ordini/posizioni/algo e, su richiesta, iscrizione al canale ordini privato. OKX crea lo stop allegato dopo il fill completo. In caso di timeout, il journal interroga l'ID originale. Compatibilità dello strumento, verifica effettiva dello stop allegato, accesso WS e ciclo sul conto DEMO reale restano NOT TESTED. [Guida ufficiale OKX EEA](https://my.okx.com/docs-v5/en/)

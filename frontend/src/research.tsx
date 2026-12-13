@@ -2,6 +2,11 @@ import {useEffect, useState} from 'react';
 import {number} from './model';
 
 const labels: Record<string, string> = {
+    missing_minutes:'Missing minute marks in requested window',
+    order_count:'Orders with fills',
+    one_contract_orders:'Single-contract orders',
+    one_contract_fees:'Single-contract fees',
+    reentries_120s:'Same-side re-entries within 120s (closed episodes)',
     fee_total: 'Simulated fees',
     funding_total: 'Observed funding',
     realized_gross: 'Realized P&L before costs',
@@ -74,13 +79,17 @@ function ResearchCurve({points}: {points: CurvePoint[]}) {
     const values = points.flatMap(point => [point.paper, point.benchmark]);
     const low = Math.min(...values);
     const spread = Math.max(...values) - low || 1;
-    const lines = (key: 'paper' | 'benchmark') => points.map((point, index) =>
-        `${8 + 584 * index / (points.length - 1)},${119 - 110 * (point[key] - low) / spread}`).join(' ');
+    const minutes = points.map(p => Math.floor(Date.parse(p.timestamp) / 60000));
+    const span = Math.max(1, minutes[minutes.length - 1] - minutes[0]);
+    const lines = (key: 'paper' | 'benchmark') => points.map((point, i) => {
+        const cmd = i && minutes[i] === minutes[i - 1] + 1 ? 'L' : 'M';
+        return `${cmd}${8 + 584 * (minutes[i] - minutes[0]) / span},${119 - 110 * (point[key] - low) / spread}`;
+    }).join(' ');
     return <details className="inset">
         <summary>PAPER equity and net BTC buy and hold</summary>
         <svg viewBox="0 0 600 128" width="100%" role="img" aria-label="Normalized PAPER equity and BTC benchmark">
-            <polyline points={lines('paper')} fill="none" stroke="#4fe0b6" strokeWidth="2"/>
-            <polyline points={lines('benchmark')} fill="none" stroke="#56c7ff" strokeWidth="2"/>
+            <path d={lines('paper')} fill="none" stroke="#4fe0b6" strokeWidth="2"/>
+            <path d={lines('benchmark')} fill="none" stroke="#56c7ff" strokeWidth="2"/>
         </svg>
         <p>Green PAPER equity · Blue BTC benchmark after assumed costs</p>
         <p>Latest observed drawdown {metric('observed_max_drawdown', points[points.length - 1].drawdown)}</p>
@@ -88,30 +97,44 @@ function ResearchCurve({points}: {points: CurvePoint[]}) {
 }
 
 export function Research() {
+    const [hours,setHours]=useState(24);
+    const [until,setUntil]=useState('');
     const [stats, setStats] = useState<ResearchState | null>(null);
     useEffect(() => {
+        setStats(null);
         let active = true;
         const controller = new AbortController();
         const update = () => {
-            void fetch('/api/research', {signal: controller.signal}).then(response => {
+            const query = new URLSearchParams({hours:String(hours)});
+            if (until) {
+                const end = new Date(until);
+                if (!Number.isFinite(end.getTime())) { setStats({status:'invalid_time'}); return; }
+                query.set('until', end.toISOString());
+            }
+            void fetch('/api/research?'+query, {signal: controller.signal}).then(response => {
                 if (!response.ok) throw new Error('Research unavailable');
                 return response.json();
             }).then(data => { if (active) setStats(data); }).catch(() => { if (active) setStats(null); });
         };
         update();
-        const timer = setInterval(update, 15000);
+        const timer = setInterval(update, 60000);
         return () => { active = false; controller.abort(); clearInterval(timer); };
-    }, []);
+    }, [hours,until]);
 
     const attribution = stats?.completed_trade_attribution;
     return <section className="panel">
         <div className="panel-heading"><strong>Research and attribution</strong><span className="tag">PAPER</span></div>
-        {stats ? <div className="details">{Object.entries(labels).map(([key, label]) =>
+        <div className="audit-tools"><span>Completed minutes</span>{[1,6,24,72].map(h=><button key={h} aria-pressed={hours===h} onClick={()=>setHours(h)}>{h}h</button>)}
+            <label>Until (local) <input type="datetime-local" value={until} onChange={e=>setUntil(e.target.value)}/></label>
+            <button onClick={()=>setUntil('')}>Now</button></div>
+        {stats?.start && stats.end ? <p className="system-message">{new Date(String(stats.start)).toLocaleString()} – {new Date(String(stats.end)).toLocaleString()} · PostgreSQL · All PAPER activity</p> : null}
+        {stats?.status==='ready' ? <div className="details">{Object.entries(labels).map(([key, label]) =>
             <div key={key}><span>{label}</span><code>{metric(key, stats[key])}</code></div>
-        )}</div> : <p className="system-message">Research data unavailable</p>}
+        )}{Object.entries((stats.fees_by_origin ?? {}) as Record<string,number>).map(([key,fee])=><div key={key}><span>Fees · {key}</span><code>{number(fee,4)}</code></div>)}</div> : <p className="system-message">{String(stats?.status ?? 'Waiting for research history').replaceAll('_',' ')}</p>}
         <ResearchCurve points={stats?.normalized_curve ?? []}/>
         {attribution?.coverage === 'bounded_session_ledger' && <>
             <div className="panel-heading"><strong>Closed episodes</strong><span className="tag">AFTER FEES · BEFORE FUNDING</span></div>
+            <p className="system-message">Only complete episodes within this window. Excursions use 10s samples for up to 100 recent episodes. Entry context covers up to 60.</p>
             <div className="details">{Object.entries(tradeLabels).map(([key, label]) =>
                 <div key={key}><span>{label}</span><code>{metric(key, attribution[key])}</code></div>)}</div>
             <CohortTable label="UTC hour" rows={attribution.pnl_by_utc_hour}/>

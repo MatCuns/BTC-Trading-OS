@@ -28,7 +28,13 @@ test('real backend state, navigation and accessible controls',async({page},info)
   }
   await page.getByRole('button',{name:'Analytics',exact:true}).click();
   await expect(page.getByText('Research and attribution')).toBeVisible();
+  await page.getByRole('button',{name:'72h',exact:true}).click();
+  await page.getByRole('button',{name:'System',exact:true}).click();
+  await expect(page.getByRole('table',{name:'Decision history'})).toBeVisible();
+  await page.getByRole('checkbox',{name:'Hide HOLD'}).uncheck();
+  await expect(page.getByRole('cell',{name:'OPEN LONG',exact:true}).first()).toBeVisible();
   await page.getByRole('button',{name:'Overview',exact:true}).click();
+  await expect(page.getByText('Reference strategy · PAPER')).toBeVisible();
   const priceChart = page.getByRole('img', {name:'Observed BTC price history'});
   await expect(priceChart).toBeVisible();
   await priceChart.hover();
@@ -62,6 +68,9 @@ test('news timeline shows one original with expandable coverage', async ({page})
       status: 'ready',
       mode: 'shadow',
       recent_news: [...media, original],
+      recent_events: [{id:'press-a', processed_at:'2026-12-05T09:05:00Z', status:'valid',
+        extraction:{directional_implication:'bearish',relevance:0.8,extraction_reliability:0.9}}],
+      news_review: {'press-a':'duplicate or linked coverage'},
       news_stories: [{key: 'story', primary: original, documents: [...media, original], coverage_sources: ['coindesk', 'decrypt']}],
     },
   }));
@@ -71,5 +80,6 @@ test('news timeline shows one original with expandable coverage', async ({page})
   await expect(page.getByText('First coverage', {exact: true})).toBeHidden();
   await page.getByText('Recent coverage from 2 outlets', {exact: true}).click();
   await expect(page.getByText('First coverage', {exact: true})).toBeVisible();
+  await expect(page.getByText(/News · duplicate or linked coverage.*BTC relevance/)).toBeVisible();
   await expect(page.getByText('Second coverage', {exact: true})).toBeVisible();
 });

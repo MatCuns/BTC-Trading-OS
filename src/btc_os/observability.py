@@ -21,6 +21,7 @@ class JsonFormatter(logging.Formatter):
                 "environment": "INTERNAL_PAPER",
                 "source": record.name,
                 "severity": record.levelname,
+                "fault": getattr(record, "fault", None),
                 "event": record.msg if not record.args else "structured_event",
             }
         )

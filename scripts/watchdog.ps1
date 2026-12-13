@@ -35,6 +35,10 @@ do {
             }
         }
     }
+    if ($action -ne 'none') {
+        @{utc=[DateTime]::UtcNow.ToString('o');status=$status;action=$action} | ConvertTo-Json -Compress |
+            Set-Content (Join-Path $script:Runtime 'last-recovery.json') -Encoding UTF8
+    }
     $report = @{utc=[DateTime]::UtcNow.ToString('o');status=$status;action=$action;environment='INTERNAL_PAPER'} | ConvertTo-Json -Compress
     $report | Set-Content $journal -Encoding UTF8
     if ($Once) { $report } else { Start-Sleep -Seconds 30 }

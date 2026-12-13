@@ -1,5 +1,11 @@
 # R3 Operations
 
+## Verifiche per R3.1
+
+- Distinguere flat per soglia, volatilità, warm-up e protezioni. Confrontare decisioni, ordini, costi, rientri entro 120 secondi e intervalli mancanti su finestre omogenee. Conservare la strategia di riferimento per il confronto.
+- Verificare su Windows i feed BLS alternativi, le serie FRED e le esclusioni News. Confrontare dichiarazioni idonee ed esiti a 30 minuti dopo i costi. Controllare separatamente i casi contraddittori e le estrazioni troncate.
+- Ripetere i controlli di riconnessione e di persistenza. Resta necessaria una verifica separata del prodotto DEMO e del ripristino. Un periodo PAPER stabile da solo non abilita LIVE.
+
 Specifiche complete nel [master prompt R3](prompts/03_R3_OPERATIONS.md). Questa roadmap registra le evidenze e le condizioni per un'unica build finale da provare sullo Xeon.
 
 ## Baseline verificata sul server
@@ -28,4 +34,4 @@ Overview 1H legge fino a 60 chiusure al minuto osservate in PostgreSQL e le comp
 | OKX EEA DEMO | Implementato in un percorso separato | Verifica automatica con trasporto OKX simulato e PostgreSQL isolato. Eseguire probe e ciclo sul conto DEMO effettivo. |
 | LIVE e rischio | LIVE disabilitato | Checklist [LIVE readiness](LIVE_READINESS.md), evidenza account e forward test. |
 
-Gli opt-in FRED, X, macro strutturata e filtro PAPER sperimentale restano da valutare separatamente. Le rilevazioni R2 non autorizzano ordini LIVE. Dopo chiusura dei punti software applicabili e CI sullo SHA esatto, integrare la PR e usare `python scripts/build_release.py --r3-final` dalla revisione verificata con frontend compilato. La build `v0.3.0-live-gated` va consegnata una sola volta allo Xeon con manifest e checksum. Le prove hardware e quelle su conto DEMO vanno dichiarate a parte.
+Gli opt-in FRED, X, macro strutturata e filtro PAPER sperimentale restano da valutare separatamente. Le rilevazioni R2 non autorizzano ordini LIVE. Dopo chiusura dei punti software applicabili e CI sullo SHA esatto, integrare la PR e usare `python scripts/build_release.py --r3-final` dalla revisione verificata con frontend compilato. La build `v0.3.1-live-gated` aggiorna R3.0 con manifest e checksum separati. Le prove hardware e quelle su conto DEMO vanno dichiarate a parte.

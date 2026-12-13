@@ -31,18 +31,27 @@ from btc_os.intel.context import (
     sessions,
 )
 from btc_os.intel.models import Event, Expert, Signal, news_event_key
-from btc_os.intel.optional import bls_schedule, macro_signal, read_macro, x_documents
+from btc_os.intel.optional import (
+    bls_schedule,
+    fred_release_dates,
+    macro_signal,
+    read_macro,
+    x_documents,
+)
 from btc_os.intel.profile import MarketProfile, historical_slots
 from btc_os.intel.research import Outcome, calibration_report, residual_move_bps
 from btc_os.intel.sources import (
     MODEL,
     OLLAMA_URL,
     PRESS_NEWS_HOSTS,
+    PROMPT_ID,
     RSS_FEEDS,
     Feed,
     HealthTracker,
+    InvalidExtraction,
     canonical_link,
     coverage_match,
+    directional_exclusion,
     extract,
     parse_feed,
     retrieve,
@@ -120,6 +129,7 @@ class Intelligence:
         self.calibration_checked_at: datetime | None = None
         self.last_extraction_ms: float | None = None
         self.queue_sample = 0
+        self.extractions = {"valid": 0, "quarantined": 0, "transport_errors": 0}
         self.database_bytes: int | None = None
 
     async def report(self, name: str, ok: bool, detail: str) -> None:
@@ -160,9 +170,28 @@ class Intelligence:
             if error is not None:
                 state.failures += 1
                 await self.report(feed.name, False, error)
+                if feed.name == "bls" and (state.failures == 1 or state.failures % 6 == 0):
+                    await self.bls_alternatives(client)
             await asyncio.sleep(
                 self.config.intel_news_poll_seconds * min(8, 2 ** min(state.failures, 3))
             )
+
+    async def bls_alternatives(self, client: httpx.AsyncClient) -> None:
+        # Keep the failing aggregate visible. Only official individual releases.
+        for code in ("cpi", "empsit"):
+            feed = Feed("bls_" + code, f"https://www.bls.gov/feed/{code}.rss", ("www.bls.gov",))
+            try:
+                content, _ = await retrieve(client, feed.url)
+                docs = parse_feed(content or b"", feed, now())
+                if docs:
+                    await asyncio.to_thread(self.store.add_documents, docs)
+                    self.wake.set()
+            except httpx.HTTPStatusError as exc:
+                await self.report(feed.name, False, f"http_{exc.response.status_code}")
+            except (httpx.HTTPError, TimeoutError, ValueError, ParseError, SQLAlchemyError):
+                await self.report(feed.name, False, "release_feed_unavailable")
+            else:
+                await self.report(feed.name, True, f"official fallback · {len(docs)} recent items")
 
     async def bls_observations(self, client: httpx.AsyncClient) -> None:
         # Official unregistered API. Observation periods do not identify release
@@ -213,6 +242,18 @@ class Intelligence:
                 await self.report("bls_calendar", False, f"http_{exc.response.status_code}")
             except (httpx.HTTPError, TimeoutError, ValueError):
                 await self.report("bls_calendar", False, "calendar_unavailable")
+            if "next BLS release UTC" not in values and self.config.intel_fred_key:
+                dates = await fred_release_dates(
+                    client,
+                    self.config.intel_fred_key.get_secret_value(),
+                    stamp.astimezone(ZoneInfo("America/New_York")).date(),
+                )
+                values.update(dates)
+                await self.report(
+                    "fred_calendar", bool(dates), f"{len(dates)}/2 release dates only"
+                )
+            if found:
+                values["official series count"] = found
             self.bls_context = values if len(values) > 1 else {}
             await asyncio.sleep(6 * 3600 - max(0, (now() - stamp).total_seconds()))
 
@@ -253,22 +294,37 @@ class Intelligence:
                         self.last_extraction_ms = round((perf_counter() - request_start) * 1000, 1)
                     except httpx.HTTPStatusError as exc:
                         # Provider errors leave documents durable and pending for retry.
+                        self.extractions["transport_errors"] += 1
                         await self.report("ollama", False, f"http_{exc.response.status_code}")
                         delay = 90
                         break
                     except (httpx.HTTPError, TimeoutError):
+                        self.extractions["transport_errors"] += 1
                         await self.report("ollama", False, "offline_or_timeout")
                         delay = 90
                         break
-                    except (ValidationError, ValueError, KeyError, TypeError):
+                    except (
+                        ValidationError,
+                        ValueError,
+                        KeyError,
+                        TypeError,
+                        AttributeError,
+                    ) as invalid:
+                        category = (
+                            invalid.category
+                            if isinstance(invalid, InvalidExtraction)
+                            else "schema_or_json"
+                        )
+                        self.extractions["quarantined"] += 1
+                        await self.report("ollama", False, category)
                         event = Event(
                             id=doc.id,
                             document=doc,
                             processed_at=now(),
                             expires_at=stamp,
-                            model_version=self.model_identity,
+                            model_version=f"{self.model_identity}/prompt-{PROMPT_ID}",
                             status="quarantine",
-                            reason="invalid_extraction",
+                            reason=category,
                         )
                     else:
                         event = Event(
@@ -277,10 +333,11 @@ class Intelligence:
                             processed_at=now(),
                             expires_at=(doc.published_at or doc.first_seen_at)
                             + timedelta(hours=24),
-                            model_version=self.model_identity,
+                            model_version=f"{self.model_identity}/prompt-{PROMPT_ID}",
                             status="valid",
                             extraction=item,
                         )
+                        self.extractions["valid"] += 1
                         await self.report("ollama", True, "validated_local_extraction")
                     await asyncio.to_thread(self.store.event, event)
             except SQLAlchemyError:
@@ -359,6 +416,7 @@ class Intelligence:
             values: dict[str, float | int | str | None] = {}
             series: dict[str, list[tuple[date, float]]] = {}
             failures = 0
+            failed_series = []
             for key, name in FRED_SERIES.items():
                 try:
                     response = await client.get(
@@ -368,7 +426,7 @@ class Intelligence:
                             "series_id": key,
                             "file_type": "json",
                             "sort_order": "desc",
-                            "limit": 32,
+                            "limit": 60,
                             "realtime_start": vintage.isoformat(),
                             "realtime_end": vintage.isoformat(),
                         },
@@ -388,8 +446,14 @@ class Intelligence:
                     values[name + " date"] = latest_date.isoformat()
                     if len(rows) >= 2:
                         values[name + " change"] = round(latest - rows[-2][1], 6)
-                except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
+                except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
                     failures += 1
+                    category = (
+                        f"HTTP {exc.response.status_code}"
+                        if isinstance(exc, httpx.HTTPStatusError)
+                        else "stale or unavailable"
+                    )
+                    failed_series.append(f"{key} ({category})")
                 await asyncio.sleep(0.5)
             quote, _, _, _ = self.market()
             btc: dict[date, float] = {}
@@ -424,7 +488,14 @@ class Intelligence:
                 quality=quality,
                 values=values
                 | evidence
-                | {"source": "FRED", "availability_basis": "observation date; daily series"},
+                | {
+                    "missing series": ", ".join(failed_series) or "none",
+                    "BTC daily closes": len(btc),
+                    "required paired returns": 21,
+                    "vintage": vintage.isoformat(),
+                    "source": "FRED",
+                    "availability_basis": "observation date; daily series",
+                },
             )
             await self.report("fred", bool(values), f"{failures} missing series")
             await asyncio.sleep(4 * 3600 if values else 900)
@@ -625,7 +696,11 @@ class Intelligence:
         return Decimal(str(shadow["suggested_target"]))
 
     def news_signals(
-        self, events: list[Event], stamp: datetime, quote: Quote | None
+        self,
+        events: list[Event],
+        stamp: datetime,
+        quote: Quote | None,
+        review: dict[str, str] | None = None,
     ) -> tuple[list[Signal], list[Event]]:
         valid = [
             event
@@ -638,22 +713,40 @@ class Intelligence:
         primary_by_claim: dict[str, Event] = {}
         press_by_claim: dict[str, Event] = {}
         relevant_uncertain = 0
+        excluded: dict[str, int] = {}
+
+        def skip(item: Event, reason: str) -> None:
+            excluded[reason] = excluded.get(reason, 0) + 1
+            if review is not None:
+                review[item.id] = reason
+
+        valid_ids = {item.id for item in valid}
+        for item in events:
+            if item.id not in valid_ids:
+                skip(item, "quarantine" if item.status != "valid" else "timing or expired")
         for event in sorted(valid, key=lambda event: (event.processed_at, event.id)):
             extraction = event.extraction
             doc = event.document
-            if (
-                not extraction
-                or doc.novelty != "original"
-                or extraction.event_type == "macro"
-                or extraction.asset_scope == "unrelated"
-                or min(extraction.relevance, extraction.extraction_reliability) < 0.5
-            ):
+            if not extraction or doc.novelty != "original":
+                skip(event, "missing extraction or repost")
+                continue
+            if extraction.event_type == "macro" or extraction.asset_scope == "unrelated":
+                skip(event, "macro" if extraction.event_type == "macro" else "unrelated")
+                continue
+            if min(extraction.relevance, extraction.extraction_reliability) < 0.5:
+                skip(event, "low relevance or reliability")
                 continue
             if not doc.verified_source and not canonical_link(
                 doc.url, PRESS_NEWS_HOSTS.get(doc.source, ())
             ):
+                skip(event, "source outside allowlist")
                 continue
             if extraction.directional_implication not in {"bullish", "bearish"}:
+                skip(event, "direction withheld")
+                relevant_uncertain += 1
+                continue
+            if reason := directional_exclusion(extraction, doc.title, doc.excerpt):
+                skip(event, reason)
                 relevant_uncertain += 1
                 continue
             by_claim = primary_by_claim if doc.verified_source else press_by_claim
@@ -661,6 +754,15 @@ class Intelligence:
         primary = list(primary_by_claim.values())
         press = _distinct_press_events(list(press_by_claim.values()), primary_by_claim)
         news = sorted([*primary, *press], key=lambda event: (event.processed_at, event.id))
+        if review is not None:
+            for item in valid:
+                review.setdefault(item.id, "duplicate or linked coverage")
+            for item in news:
+                review[item.id] = (
+                    "included · primary"
+                    if item.document.verified_source
+                    else "included · press at reduced weight"
+                )
         latest = news[-1] if news else None
         signed = []
         reliabilities = []
@@ -704,13 +806,16 @@ class Intelligence:
                 expiry_utc=stamp + timedelta(minutes=5),
                 horizon="release",
                 availability="delayed" if macro or self.bls_context else "unavailable",
-                evidence_count=len(macro),
+                evidence_count=len(macro) + int(self.bls_context.get("official series count") or 0),
                 supporting_event_ids=[e.id for e in macro[:10]],
                 values={
                     "consensus": None,
                     "surprise": None,
                     "source": "official RSS",
-                    "reason": "official text without timestamped consensus",
+                    "reason": "official data only · pre-release consensus unavailable"
+                    if self.bls_context or macro
+                    else "no official data",
+                    "structured input": "configured" if self.config.intel_macro_path else "off",
                     **self.bls_context,
                 },
             ),
@@ -721,7 +826,7 @@ class Intelligence:
                 if news
                 else stamp + timedelta(minutes=5),
                 horizon="event",
-                model_version="r3-expected-news-2",
+                model_version="r3-expected-news-3",
                 availability="delayed" if news or relevant_uncertain else "unavailable",
                 score=score,
                 quality=quality,
@@ -729,6 +834,9 @@ class Intelligence:
                 supporting_event_ids=[event.id for event in news],
                 values={
                     "source": latest.document.source if latest else None,
+                    "candidate_count": len(events),
+                    **{f"excluded · {k}": v for k, v in excluded.items()},
+                    "duplicates_or_linked": len(events) - sum(excluded.values()) - len(news),
                     "primary_claims": len(primary),
                     "press_claims": len(press),
                     "observed_move_bps": move,
@@ -838,7 +946,10 @@ class Intelligence:
             asyncio.to_thread(self.store.news_timeline, stamp, 15),
             asyncio.to_thread(self.store.recent_news_events, stamp, 60),
         )
-        news_signals, confirmed = await asyncio.to_thread(self.news_signals, events, stamp, quote)
+        review: dict[str, str] = {}
+        news_signals, confirmed = await asyncio.to_thread(
+            self.news_signals, events, stamp, quote, review
+        )
         if (
             quote
             and quote.source == "OKX_EEA_PUBLIC"
@@ -1026,6 +1137,7 @@ class Intelligence:
             "market_profile": profile,
             "calibration": self.calibration,
             "news_validation": self.news_validation,
+            "extractions": dict(self.extractions),
             "runtime_metrics": {
                 "last_valid_extraction_ms": self.last_extraction_ms,
                 "queue_sample_max_8": self.queue_sample,
@@ -1051,6 +1163,7 @@ class Intelligence:
             )
         await asyncio.to_thread(self.store.save, "score_events", uuid.uuid4().hex, stamp, snapshot)
         self.snapshot = snapshot | {
+            "news_review": review,
             "recent_news": doc_rows,
             "news_stories": [story.model_dump(mode="json") for story in stories],
             "recent_events": [

@@ -13,3 +13,9 @@
 .signals-panel th[scope="row"]{text-transform:capitalize}
 
 .signal-source{display:block;color:#89a6b8;font-weight:400;font-size:10px}
+.audit-cells{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:1px;background:#1f303a}
+.audit-cells>div{background:#0e1922;display:grid;gap:7px;padding:14px 20px;overflow-wrap:anywhere}
+.audit-cells span,.audit-tools{color:#93abb9;font-size:12px}
+.audit-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 20px}
+.audit-tools button,.audit-tools input{width:auto;border:1px solid #2a424c;border-radius:4px;padding:5px 9px;background:#10212c;color:#cbe1ea;max-width:100%}
+.audit-tools button[aria-pressed=true]{color:#4fe0b6;border-color:#339a86;background:#12312e}
