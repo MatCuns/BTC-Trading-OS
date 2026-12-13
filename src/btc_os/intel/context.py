@@ -171,6 +171,7 @@ def cross_asset_pressure(
             for (start, a), (end, b) in zip(points, points[1:], strict=False)
             if start in btc and end in btc and (name == "US 10-year yield" or min(a, b) > 0)
         ]
+        details[f"{name} paired returns"] = len(pairs)
         if len(pairs) < 21 or points[-1][0] not in btc or points[-2][0] not in btc:
             continue
         x, y = zip(*pairs[:-1], strict=True)

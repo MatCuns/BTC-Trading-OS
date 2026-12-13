@@ -64,10 +64,28 @@ class DemoReadOnly:
         )
         if "withdraw" in permissions or not {"read_only", "read"} & permissions:
             raise DemoProbeRejected("unexpected_key_permissions")
-        instruments = await self.get(
-            "/api/v5/account/instruments", {"instType": "FUTURES", "instId": instrument_id}
-        )
+        instruments = await self.get("/api/v5/account/instruments", {"instType": "FUTURES"})
         product = next((row for row in instruments if row.get("instId") == instrument_id), None)
+        if product is None:
+            available = sorted(
+                {
+                    row["instId"]
+                    for row in instruments
+                    if isinstance(row.get("instId"), str)
+                    and re.fullmatch(r"BTC-USD_UM_XPERP-[0-9]{6}", row["instId"])
+                    and row.get("state") == "live"
+                }
+            )
+            return {
+                "ok": False,
+                "environment_id": "OKX_DEMO",
+                "orders_enabled": False,
+                "live_enabled": False,
+                "instrument_id": instrument_id,
+                "account_instrument_visible": False,
+                "reason": "demo_instrument_unavailable",
+                "visible_demo_btc_xperps": available[:8],
+            }
         balance = await self.get("/api/v5/account/balance")
         positions = await self.get("/api/v5/account/positions", {"instId": instrument_id})
         orders = await self.get(

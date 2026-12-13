@@ -1,5 +1,11 @@
 # R3 Operations
 
+## Verifiche per R3.1
+
+- Distinguere flat per soglia, volatilità, warm-up e protezioni. Confrontare decisioni, ordini, costi, rientri entro 120 secondi e intervalli mancanti su finestre omogenee. Conservare la strategia di riferimento per il confronto.
+- Verificare su Windows i feed BLS alternativi, le serie FRED e le esclusioni News. Confrontare dichiarazioni idonee ed esiti a 30 minuti dopo i costi. Controllare separatamente i casi contraddittori e le estrazioni troncate.
+- Ripetere i controlli di riconnessione e di persistenza. Resta necessaria una verifica separata del prodotto DEMO e del ripristino. Un periodo PAPER stabile da solo non abilita LIVE.
+
 Specifiche complete nel [master prompt R3](prompts/03_R3_OPERATIONS.md). Questa roadmap registra le evidenze e le condizioni per un'unica build finale da provare sullo Xeon.
 
 ## Baseline verificata sul server

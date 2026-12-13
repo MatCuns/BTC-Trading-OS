@@ -28,7 +28,13 @@ test('real backend state, navigation and accessible controls',async({page},info)
   }
   await page.getByRole('button',{name:'Analytics',exact:true}).click();
   await expect(page.getByText('Research and attribution')).toBeVisible();
+  await page.getByRole('button',{name:'72h',exact:true}).click();
+  await page.getByRole('button',{name:'System',exact:true}).click();
+  await expect(page.getByRole('table',{name:'Decision history'})).toBeVisible();
+  await page.getByRole('checkbox',{name:'Hide HOLD'}).uncheck();
+  await expect(page.getByRole('cell',{name:'OPEN LONG',exact:true}).first()).toBeVisible();
   await page.getByRole('button',{name:'Overview',exact:true}).click();
+  await expect(page.getByText('Reference strategy · PAPER')).toBeVisible();
   const priceChart = page.getByRole('img', {name:'Observed BTC price history'});
   await expect(priceChart).toBeVisible();
   await priceChart.hover();

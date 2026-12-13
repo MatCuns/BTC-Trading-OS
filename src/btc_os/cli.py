@@ -385,7 +385,10 @@ def main() -> None:
             if not instrument:
                 raise ValueError("An explicit OKX EEA instrument ID is required")
             credentials = DemoCredentials.model_validate_json(input())
-            print(json.dumps(asyncio.run(okx_demo_report(instrument, credentials))))
+            report = asyncio.run(okx_demo_report(instrument, credentials))
+            print(json.dumps(report))
+            if not report["account_instrument_visible"]:
+                raise SystemExit(1)
             return
         if args.command == "restore-drill":
             restore_drill(args.executable, args.archive, prepare_r2=args.prepare_r2)

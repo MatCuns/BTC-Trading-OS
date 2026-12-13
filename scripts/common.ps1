@@ -34,3 +34,19 @@ function Protect-LocalFile {
     & icacls.exe $Path '/inheritance:r' '/grant:r' "${identity}:$grant" "SYSTEM:$grant" | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Unable to restrict local configuration permissions.' }
 }
+
+function Assert-PaperOwner {
+    param($Process)
+    # A missing CIM path is common across different Windows elevation levels.
+    if (-not $Process.ExecutablePath -or -not $Process.CommandLine) {
+        throw 'Cannot verify process identity. Use the same Windows account and elevation as START. No process was stopped.'
+    }
+    if ($Process.ExecutablePath -ne $script:Python -or $Process.CommandLine -notmatch '\s-m\s+btc_os\s*$') {
+        throw 'PID ownership mismatch. Refusing to manage another process.'
+    }
+    $stampFile = Join-Path $script:Runtime 'app.birth'
+    if (Test-Path $stampFile) {
+        $birth = [string]$Process.CreationDate.ToUniversalTime().Ticks
+        if ($birth -ne (Get-Content $stampFile -Raw).Trim()) { throw 'PID reused. Check local process identity.' }
+    }
+}

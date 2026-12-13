@@ -115,6 +115,38 @@ class MarketFeed:
         self.sell_contracts = Decimal(0)
         self.message = "Starting public discovery"
         self.funding_start = now()
+        self.outage: datetime | None = None
+        self.healthy_since: datetime | None = None
+        self.attempt = 0
+
+    def fresh_ticker(self, stamp: datetime) -> None:
+        if self.outage:
+            self.metrics.update(
+                last_recovery_utc=stamp.isoformat(),
+                outage_started_utc=None,
+                last_outage_seconds=round((stamp - self.outage).total_seconds(), 2),
+            )
+            self.outage = None
+        if self.healthy_since is None:
+            self.healthy_since = stamp
+        if stamp - self.healthy_since >= timedelta(seconds=60):
+            self.attempt = 0
+        self.metrics.update(connected=True, retry_seconds=0)
+
+    def disconnected(self, stamp: datetime, exc: Exception) -> float:
+        self.healthy_since = None
+        self.outage = self.outage or stamp
+        self.attempt += 1
+        delay = min(60, 2 ** min(self.attempt, 6)) + random.uniform(0, 1)
+        self.metrics.update(
+            connected=False,
+            outage_started_utc=self.outage.isoformat(),
+            last_error=type(exc).__name__,
+            retry_seconds=round(delay, 2),
+            reconnects=self.metrics["reconnects"] + 1,
+            exceptions=self.metrics["exceptions"] + 1,
+        )
+        return float(delay)
 
     async def public(
         self, client: httpx.AsyncClient, path: str, params: dict[str, str]
@@ -180,7 +212,6 @@ class MarketFeed:
                     }
                 )
             )
-            self.metrics["connected"] = True
             self.message = "OKX EEA public stream; account eligibility NOT verified"
             funding_task = asyncio.create_task(self.funding_loop(instrument))
             try:
@@ -203,6 +234,12 @@ class MarketFeed:
                             self.metrics["queue_lag_ms"] = max(
                                 0, round((now() - quote.timestamp).total_seconds() * 1000)
                             )
+                            if (
+                                -2
+                                <= (now() - quote.timestamp).total_seconds()
+                                <= self.engine.settings.stale_seconds
+                            ):
+                                self.fresh_ticker(now())
                             await self.engine.tick(quote)
                         elif channel == "trades":
                             self.metrics["trade_count"] += 1
@@ -242,20 +279,11 @@ class MarketFeed:
                 )
                 self.metrics["last_message"] = now().isoformat()
                 await asyncio.sleep(1)
-        attempt = 0
         while True:
             try:
                 await self.session()
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                self.metrics["connected"] = False
-                self.metrics["reconnects"] += 1
-                self.metrics["exceptions"] += 1
-                self.message = (
-                    str(exc)
-                    if isinstance(exc, ValueError)
-                    else "Public feed unavailable; reconnecting; no new exposure on stale feed"
-                )
-                attempt += 1
-                await asyncio.sleep(min(60, 2 ** min(attempt, 6)) + random.uniform(0, 1))
+                self.message = "Public feed unavailable, retrying. Stale quotes block execution."
+                await asyncio.sleep(self.disconnected(now(), exc))

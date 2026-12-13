@@ -1,6 +1,8 @@
 # Stato del progetto
 
-Aggiornato il 7 dicembre 2026. Lo Xeon ha completato il soak di 26 ore di **R2 Final RC in PAPER**. Il software **R3 Operations** è destinato a un unico collaudo Windows con `v0.3.0-live-gated`. R1 `v0.1.0-paper` resta la release stabile già collaudata. Vedi [evidenze e roadmap R3](R3_ROADMAP.md), [gate R2](ACCEPTANCE.md#tracciabilità-r2) e [collaudo R3](START_HERE.md#collaudo-della-build-r3-sullo-xeon).
+Aggiornato il 13 dicembre 2026. **R3.1 PAPER** parte da [main dopo la PR 19](https://github.com/MatCuns/BTC-Trading-OS/commit/c7b1e23d5d2d71dffdeb5528252bdc1633ca7b36). Il collaudo di R3.0 ha mostrato una perdita di riconciliazione durante il test lungo, risolta al riavvio. La causa storica resta ignota. Il monitoraggio successivo ha raccolto 1.919 campioni sani in 16 ore. Il ciclo PAPER ha prodotto ordini simulati e HOLD regolari. Lo storico 0.3.0 non identifica sempre quale soglia abbia imposto il flat.
+
+La [procedura di aggiornamento](START_HERE.md) porta la diagnostica su 0.3.1. Restano da verificare sullo Xeon le soglie registrate, le fonti alternative, i costi per finestra e il recupero Windows. L'accesso DEMO per lo strumento esatto è separato. LIVE resta disabilitato. [Roadmap R3](R3_ROADMAP.md).
 
 | Fase | Stato | Evidenza |
 | --- | --- | --- |

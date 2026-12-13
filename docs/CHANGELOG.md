@@ -1,5 +1,12 @@
 # Changelog
 
+## R3.1 · v0.3.1-live-gated
+
+- Diagnostica della strategia PAPER, valori e soglie per decisione, archivio con replay indicativo delle vecchie decisioni, analisi su intervalli coerenti e conteggi dei rientri.
+- Scarto delle quotazioni fuori sequenza, riconnessioni osservabili, errori di persistenza con fase e SQLSTATE, identificazione del processo Windows e del worker prima dello stop.
+- Installazione affiancata con configurazione FRED facoltativa. Date di rilascio FRED, feed BLS CPI e occupazione alternativi, motivi di esclusione News e diagnostica estrazioni.
+- Sonda DEMO in lettura con elenco delle scadenze BTC visibili se manca lo strumento richiesto. Nessuna sostituzione automatica.
+
 ## R3 — aggiornamenti dopo v0.3.0-live-gated
 
 - CoinDesk e Decrypt possono contribuire allo score News in shadow da una singola notizia idonea. Impatto direzionale e qualità della stampa ricevono ciascuno un moltiplicatore di 0,5. Le riprese riconosciute di una primaria idonea contano una volta e la reazione del prezzo si misura separatamente.

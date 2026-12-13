@@ -2,6 +2,11 @@ import {useEffect, useState} from 'react';
 import {number} from './model';
 
 const labels: Record<string, string> = {
+    missing_minutes:'Missing minute marks in requested window',
+    order_count:'Orders with fills',
+    one_contract_orders:'Single-contract orders',
+    one_contract_fees:'Single-contract fees',
+    reentries_120s:'Same-side re-entries within 120s (closed episodes)',
     fee_total: 'Simulated fees',
     funding_total: 'Observed funding',
     realized_gross: 'Realized P&L before costs',
@@ -88,30 +93,35 @@ function ResearchCurve({points}: {points: CurvePoint[]}) {
 }
 
 export function Research() {
+    const [hours,setHours]=useState(24);
     const [stats, setStats] = useState<ResearchState | null>(null);
     useEffect(() => {
+        setStats(null);
         let active = true;
         const controller = new AbortController();
         const update = () => {
-            void fetch('/api/research', {signal: controller.signal}).then(response => {
+            void fetch('/api/research?hours='+hours, {signal: controller.signal}).then(response => {
                 if (!response.ok) throw new Error('Research unavailable');
                 return response.json();
             }).then(data => { if (active) setStats(data); }).catch(() => { if (active) setStats(null); });
         };
         update();
-        const timer = setInterval(update, 15000);
+        const timer = setInterval(update, 60000);
         return () => { active = false; controller.abort(); clearInterval(timer); };
-    }, []);
+    }, [hours]);
 
     const attribution = stats?.completed_trade_attribution;
     return <section className="panel">
         <div className="panel-heading"><strong>Research and attribution</strong><span className="tag">PAPER</span></div>
-        {stats ? <div className="details">{Object.entries(labels).map(([key, label]) =>
+        <div className="audit-tools"><span>Completed minutes</span>{[1,6,24,72].map(h=><button key={h} aria-pressed={hours===h} onClick={()=>setHours(h)}>{h}h</button>)}</div>
+        {stats?.start && stats.end ? <p className="system-message">{new Date(String(stats.start)).toLocaleString()} – {new Date(String(stats.end)).toLocaleString()} · PostgreSQL · All PAPER activity</p> : null}
+        {stats?.status==='ready' ? <div className="details">{Object.entries(labels).map(([key, label]) =>
             <div key={key}><span>{label}</span><code>{metric(key, stats[key])}</code></div>
-        )}</div> : <p className="system-message">Research data unavailable</p>}
+        )}{Object.entries((stats.fees_by_origin ?? {}) as Record<string,number>).map(([key,fee])=><div key={key}><span>Fees · {key}</span><code>{number(fee,4)}</code></div>)}</div> : <p className="system-message">{String(stats?.status ?? 'Waiting for research history').replaceAll('_',' ')}</p>}
         <ResearchCurve points={stats?.normalized_curve ?? []}/>
         {attribution?.coverage === 'bounded_session_ledger' && <>
             <div className="panel-heading"><strong>Closed episodes</strong><span className="tag">AFTER FEES · BEFORE FUNDING</span></div>
+            <p className="system-message">Only complete episodes within this window. Excursions use 10s samples for up to 100 recent episodes. Entry context covers up to 60.</p>
             <div className="details">{Object.entries(tradeLabels).map(([key, label]) =>
                 <div key={key}><span>{label}</span><code>{metric(key, attribution[key])}</code></div>)}</div>
             <CohortTable label="UTC hour" rows={attribution.pnl_by_utc_hour}/>

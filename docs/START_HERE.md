@@ -1,8 +1,15 @@
 # Matteo: inizia da qui
 
+## Da R3.0 a R3.1 su Windows
+
+1. Scarica la [build compilata con checksum](https://github.com/MatCuns/BTC-Trading-OS/releases/tag/v0.3.1-live-gated). Estrai in una cartella nuova. Il pacchetto contiene già la UI.
+2. Sulla vecchia istanza disattiva la strategia e blocca gli ingressi. Verifica posizioni e ordini simulati prima dello stop. Ferma il precedente watchdog o eventuali avvii pianificati e usa `STOP_PAPER.bat` con lo stesso account e livello di privilegi dell'avvio. Conserva la vecchia cartella e un backup verificato.
+3. Dalla nuova cartella fai doppio clic su `UPGRADE_R3.bat`. Importa la configurazione da `C:\BTC-Quant-OS-R3`, permette di incollare la chiave FRED nel campo nascosto e avvia i controlli PAPER. Invio conserva la configurazione. Il percorso è riprendibile. Vedi [operazioni](OPERATIONS.md).
+4. Controlla versione 0.3.1, DB riconciliato, kill inserito, strategia spenta e LIVE disabilitato. In System scegli una fine locale e togli Hide HOLD per esaminare le decisioni. In Analytics confronta gli intervalli effettivi. Verifica Intelligence e stato delle fonti. La configurazione dell'esecuzione resta manuale.
+
 ## Collaudo della build R3 sullo Xeon
 
-1. Scarica ZIP e checksum `v0.3.0-live-gated` dalla [release R3](https://github.com/MatCuns/BTC-Trading-OS/releases/tag/v0.3.0-live-gated). Confronta `Get-FileHash .\BTC-Quant-OS-v0.3.0-live-gated.zip -Algorithm SHA256` con il `.sha256`.
+1. Scarica ZIP e checksum `v0.3.1-live-gated` dalla [release R3](https://github.com/MatCuns/BTC-Trading-OS/releases/tag/v0.3.1-live-gated). Confronta `Get-FileHash .\BTC-Quant-OS-v0.3.1-live-gated.zip -Algorithm SHA256` con il `.sha256`.
 2. Nella cartella R2, esegui `STOP_PAPER.bat`, `scripts\backup.ps1` e `scripts\restore_check.ps1`. Conserva la cartella e il dump. Estrai la build R3 in una cartella nuova, ad esempio `C:\BTC-Quant-OS-R3`, e copia solo `.env` da R2. PAPER riusa lo schema `0002`.
 3. Lascia Ollama e Storj operativi. Avvia `START_PAPER.bat` con kill switch inserito e Reference Strategy OFF. Esegui `scripts\verify_release.ps1` e controlla `LIVE DISABLED`, riconciliazione DB, feed, Intelligence e grafico 1H dopo aver riaperto il browser.
 4. Prova il watchdog Windows su una finestra di manutenzione e il percorso DEMO solo quando disponi di chiavi DEMO. Segui i [passi e il rollback R3](OPERATIONS.md#collaudo-r3-windows-e-okx-demo). L'istanza PostgreSQL PAPER conserva la revisione R2. La prova DEMO usa un database locale separato predisposto esplicitamente.

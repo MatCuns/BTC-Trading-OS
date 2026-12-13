@@ -1,5 +1,7 @@
 import asyncio
+import logging
 import math
+import re
 from collections import deque
 from collections.abc import Callable
 from decimal import Decimal
@@ -19,19 +21,45 @@ class ReferenceStrategy:
     """Transparent 60-sample minute trend/volatility reference, NOT an evaluated trading alpha."""
 
     def __init__(self) -> None:
+        self.audit: dict[str, Any] = {}
         self.prices: deque[float] = deque(maxlen=60)
 
     def target(self, price: Decimal) -> Decimal:
         self.prices.append(float(price))
+        self.audit = {
+            "samples": len(self.prices),
+            "signal": "warming_up",
+            "price": str(price),
+            "raw_target": "0",
+        }
         if len(self.prices) < 60:
             return D("0")
         p = list(self.prices)
         returns = [math.log(b / a) for a, b in zip(p, p[1:], strict=False)]
         vol = math.sqrt(sum(x * x for x in returns) / len(returns))
         trend = sum(p[-10:]) / 10 / (sum(p) / len(p)) - 1
-        if vol == 0 or vol > 0.005 or abs(trend) < max(0.0015, 3 * vol):
-            return D("0")
-        return D("0.25") if trend > 0 else D("-0.25")
+        threshold = max(0.0015, 3 * vol)
+        signal = (
+            "zero_volatility"
+            if vol == 0
+            else "volatility_above_limit"
+            if vol > 0.005
+            else "trend_below_threshold"
+            if abs(trend) < threshold
+            else "positive_trend"
+            if trend > 0
+            else "negative_trend"
+        )
+        target = {"positive_trend": D("0.25"), "negative_trend": D("-0.25")}.get(signal, D("0"))
+        self.audit.update(
+            trend_bp=trend * 10000,
+            volatility_bp=vol * 10000,
+            threshold_bp=threshold * 10000,
+            volatility_limit_bp=50,
+            signal=signal,
+            raw_target=str(target),
+        )
+        return target
 
 
 class TradingEngine:
@@ -55,6 +83,8 @@ class TradingEngine:
         self.history: deque[dict[str, Any]] = deque(maxlen=3600)
         self.last_snapshot = now()
         self.last_strategy = now()
+        self.last_fault: dict[str, str | None] | None = None
+        self.last_reference: dict[str, Any] = {}
         self.reference_entry_cap: Callable[[Quote, Decimal], Decimal] | None = None
 
     def guarded_reference_target(self, quote: Quote, requested: Decimal) -> Decimal | None:
@@ -81,7 +111,22 @@ class TradingEngine:
             )
         return allowed.copy_sign(requested) if allowed > exposure else None
 
+    def fault(self, stage: str, exc: Exception) -> None:
+        code = getattr(getattr(exc, "orig", exc), "sqlstate", None)
+        self.last_fault = {
+            "stage": stage,
+            "type": type(exc).__name__,
+            "at": now().isoformat(),
+            "sqlstate": code
+            if isinstance(code, str) and re.fullmatch("[A-Z0-9]{5}", code)
+            else None,
+        }
+        logging.getLogger("btc_os").error("engine_fault", extra={"fault": self.last_fault})
+
     def start(self) -> None:
+        self.last_fault = None
+        self.strategy = ReferenceStrategy()
+        self.last_reference = {}
         try:
             loaded = self.store.load()
             if loaded:
@@ -98,7 +143,9 @@ class TradingEngine:
             self.reconciled = True
             self.commit(self.ledger.model_copy(deep=True))
             self.reason = "Reconciled; unlock PAPER explicitly"
-        except Exception:
+        except Exception as exc:
+            if not self.last_fault:
+                self.fault("load", exc)
             self.persistence_ok = self.reconciled = False
             self.reason = "Database unavailable: NO NEW ORDERS; restart after doctor"
 
@@ -116,7 +163,8 @@ class TradingEngine:
         try:
             self.store.save(self.ledger, expected)
             self.persistence_ok = True
-        except Exception:
+        except Exception as exc:
+            self.fault("commit", exc)
             self.ledger = before
             # Commit may have succeeded before the connection failed. No retry
             # until startup loads the authoritative DB state.
@@ -159,7 +207,12 @@ class TradingEngine:
         self.reason = reason
         return decision_id
 
-    def _target(self, request: TargetRequest, reverse_open: bool = False) -> list[Order]:
+    def _target(
+        self,
+        request: TargetRequest,
+        reverse_open: bool = False,
+        audit: dict[str, Any] | None = None,
+    ) -> list[Order]:
         if request.environment_id != "INTERNAL_PAPER":
             raise RiskRejected("Environment is disabled")
         body = request.model_dump(mode="json")
@@ -171,7 +224,8 @@ class TradingEngine:
             ]
         try:
             prior = self.store.lookup_request(request.client_id) if not reverse_open else None
-        except Exception:
+        except Exception as exc:
+            self.fault("request_lookup", exc)
             self.persistence_ok = self.reconciled = False
             raise RiskRejected("Persistence unknown: NO NEW ORDERS; restart to reconcile") from None
         if prior:
@@ -211,11 +265,20 @@ class TradingEngine:
         old = a.quantity
         reverse = old * desired < 0
         delta = -old if reverse else desired - old
+        if audit is not None:
+            audit.update(desired_contracts=str(desired), delta_contracts=str(delta))
         if not delta:
-            self.decision("HOLD", "Target already reached", request.client_id)
+            self.decision(
+                "HOLD",
+                "Target already reached"
+                if audit is None
+                else f"{audit['signal'].replace('_', ' ')} · target {request.target}× reached",
+                request.client_id,
+            )
+            self.ledger.decisions[-1]["origin"] = "reference" if audit is not None else "manual"
             return []
         if reverse:
-            self.ledger.reverse = {"request": body, "created_at": now().isoformat()}
+            self.ledger.reverse = {"request": body, "created_at": now().isoformat(), "audit": audit}
         action = (
             "REVERSE_CLOSE"
             if reverse
@@ -232,6 +295,9 @@ class TradingEngine:
         decision_id = self.decision(
             action, f"Target {request.target}x; PAPER simulation", request.client_id
         )
+        self.ledger.decisions[-1]["origin"] = "reference" if audit is not None else "manual"
+        if reverse_open and audit is not None:
+            self.ledger.decisions[-1]["reference"] = audit
         stop = instrument.round_price(
             q.last * (1 - request.stop_fraction if desired > 0 else 1 + request.stop_fraction)
         )
@@ -307,20 +373,32 @@ class TradingEngine:
                 f"Kill={self.ledger.account.kill_switch}; strategy={self.ledger.account.strategy_enabled}",
             )
             self.commit(before)
+            if kill or strategy is False:
+                self.strategy = ReferenceStrategy()
+                self.last_reference = {}
 
     async def tick(self, quote: Quote) -> None:
         async with self.lock:
             if self.quote and quote.timestamp <= self.quote.timestamp:
                 return
-            self.quote = quote
             i, a = self.ledger.instrument, self.ledger.account
             if not i or quote.inst_id != i.inst_id:
                 return
+            # Replayed packets on reconnect must never become executable or poison
+            # the monotonic cursor. Recheck freshness immediately before execution.
+            age = (now() - quote.timestamp).total_seconds()
+            if age < -2 or age > self.settings.stale_seconds:
+                return
+            self.quote = quote
             if not self.persistence_ok or not self.reconciled:
                 return
             before = self.ledger.model_copy(deep=True)
             try:
+                stage = "market_event"
                 self.store.event(quote)
+                stage = "tick"
+                if (now() - quote.timestamp).total_seconds() > self.settings.stale_seconds:
+                    return
                 self.ledger.last_quote = quote
                 equity = a.equity(quote.last, i.contract_btc)
                 self.history.append(
@@ -392,9 +470,17 @@ class TradingEngine:
                     and not before.account.quantity
                 ):
                     req = TargetRequest.model_validate(self.ledger.reverse["request"])
+                    reverse_audit = self.ledger.reverse.get("audit")
+                    if reverse_audit is not None:
+                        reverse_audit = dict(reverse_audit)
                     self.ledger.reverse = None
                     self.ledger.requests.pop(req.client_id, None)
-                    self._target(req, reverse_open=True)
+                    try:
+                        self._target(req, reverse_open=True, audit=reverse_audit)
+                    except RiskRejected as exc:
+                        if not self.persistence_ok:
+                            raise
+                        self.decision("BLOCKED", str(exc), req.client_id)
                 if (
                     (now() - self.last_strategy).total_seconds() >= 60
                     and not self.pending()
@@ -402,20 +488,45 @@ class TradingEngine:
                     and a.strategy_enabled
                     and not a.kill_switch
                 ):
+                    if (now() - self.last_strategy).total_seconds() > 120:
+                        self.strategy = ReferenceStrategy()
                     self.last_strategy = now()
                     target = self.strategy.target(quote.last)
-                    if len(self.strategy.prices) >= 60:
+                    audit = self.strategy.audit | {
+                        "at": self.last_strategy.isoformat(),
+                        "quote_at": quote.timestamp.isoformat(),
+                        "current_contracts": str(a.quantity),
+                        "instrument": quote.inst_id,
+                    }
+                    if len(self.strategy.prices) < 60:
+                        self.decision("WARMUP", f"Reference samples {len(self.strategy.prices)}/60")
+                    else:
+                        cid = uuid4().hex
                         try:
                             guarded = self.guarded_reference_target(quote, target)
+                            audit["target"] = str(guarded) if guarded is not None else None
+                            audit["filter_enabled"] = self.settings.intel_paper_filter_enabled
                             if guarded is not None:
-                                self._target(TargetRequest(client_id=uuid4().hex, target=guarded))
+                                self._target(
+                                    TargetRequest(client_id=cid, target=guarded), audit=audit
+                                )
+                            else:
+                                self.decision("HOLD", "Reference entry cap · no increase", cid)
                         except RiskRejected as exc:
-                            self.decision("BLOCKED", str(exc))
+                            if not self.persistence_ok:
+                                raise
+                            self.decision("BLOCKED", str(exc), cid)
+                    self.ledger.decisions[-1].update(origin="reference", reference=audit)
+                    self.last_reference = audit | {
+                        "action": self.ledger.decisions[-1]["action"],
+                        "reason": self.ledger.decisions[-1]["reason"],
+                    }
                 # Durable position, stop and day/high-water state on each accepted tick.
                 self.commit(before)
                 self.last_snapshot = now()
-            except Exception:
+            except Exception as exc:
                 if self.persistence_ok:
+                    self.fault(stage, exc)
                     self.ledger = before
                 self.persistence_ok = self.reconciled = False
                 self.reason = "Feed persistence/risk failed: NO NEW ORDERS; restart to reconcile"
@@ -472,6 +583,23 @@ class TradingEngine:
             "feed_age_seconds": age,
             "risk_flags": flags,
             "reason": self.reason,
+            "reference": {
+                "gate": "reconciliation_required"
+                if not self.reconciled
+                else "strategy_off"
+                if not a.strategy_enabled
+                else "kill_switch"
+                if a.kill_switch
+                else "stale_feed"
+                if "STALE_FEED" in flags
+                else "pending_order"
+                if self.pending()
+                else "reversal"
+                if self.ledger.reverse
+                else "sampling",
+                "last": self.last_reference if self.reconciled else {},
+            },
+            "last_fault": self.last_fault,
             "orders": [o.model_dump(mode="json") for o in self.ledger.orders[-100:]],
             "fills": [f.model_dump(mode="json") for f in self.ledger.fills[-100:]],
             "decisions": self.ledger.decisions[-100:],
