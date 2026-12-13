@@ -123,11 +123,11 @@ export function ScoreHistory({history, cursor}: {history: Point[]; cursor: Curso
     </div>;
 }
 
-export function Signals({snapshot, offline}: {snapshot: Overview | null; offline: boolean}) {
+export function Signals({snapshot, offline, active}: {snapshot: Overview | null; offline: boolean;active?:boolean}) {
     const signal = offline ? undefined : snapshot?.signals;
     const profile = snapshot?.market_profile;
     return <section className="panel signals-panel">
-        <div className="panel-heading"><strong>Signals</strong><span className="tag">OBSERVATION ONLY</span></div>
+        <div className="panel-heading"><strong>Signals</strong><span className="tag">{active && !offline ? "PAPER · FACTOR INPUTS" : "OBSERVATION ONLY"}</span></div>
         <div className="signal-sides">
             <div className="signal-long"><span>LONG</span><strong>{number(signal?.long, 3)}</strong></div>
             <div className="signal-short"><span>SHORT</span><strong>{number(signal?.short, 3)}</strong></div>

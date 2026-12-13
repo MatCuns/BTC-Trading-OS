@@ -1,5 +1,10 @@
 # Changelog
 
+## R3.2 · v0.3.2-live-gated
+
+- Profilo di aggiornamento automatico e strategia multifattoriale PAPER attivabile nella dashboard. Ordini automatici spenti all'avvio.
+- Confronto fra target, controlli di validità a ogni decisione, report locale di 30 ore in sola lettura. Schema PostgreSQL invariato.
+
 ## R3.1 · v0.3.1-live-gated
 
 - Prompt Qwen con esempi di domanda e offerta, negazioni e movimenti già avvenuti. Ogni nuova estrazione registra la versione del prompt. La timeline spiega l’esito di selezione per News. Il filtro trattiene i voti contraddittori e quelli associati a smentite, trasferimenti semplici o istruzioni riconosciute nella fonte.

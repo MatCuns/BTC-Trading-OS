@@ -1,5 +1,9 @@
 # R3 Operations
 
+## R3.2 • Collaudo appaiato
+
+Eseguire una finestra combinata con feed e Intelligence attivi. Controllare motivi di astensione, contributi News, dati mancanti, disconnessioni, costi e differenze fra target sugli stessi minuti. Un campione senza posizioni o con troppe interruzioni è inconclusivo per la strategia. Ripetere fuori campione prima di giudicare i parametri. Il ciclo di ordini OKX DEMO resta separato. [Avvio](START_HERE.md).
+
 ## Verifiche per R3.1
 
 - Distinguere flat per soglia, volatilità, warm-up e protezioni. Confrontare decisioni, ordini, costi, rientri entro 120 secondi e intervalli mancanti su finestre omogenee. Conservare la strategia di riferimento per il confronto.

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "btc-quant-os"
-version = "0.3.1"
+version = "0.3.2"
 description = "Local BTC paper research terminal with independent risk and durable accounting"
 requires-python = ">=3.12,<3.13"
 dynamic = ["dependencies"]

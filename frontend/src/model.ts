@@ -8,7 +8,7 @@ export interface State {
   account: {cash:string; quantity:string; average_price:string; fees:string; funding:string; realized_pnl:string; kill_switch:boolean; strategy_enabled:boolean};
   equity:string|null; unrealized_pnl:string|null; notional:string|null; leverage:string|null; drawdown:string|null;
   feed_age_seconds:number|null; risk_flags:string[]; reason:string;
-  reference?:{gate:string;last:Row};
+  reference?:{gate:string;last:Row;strategy?:'reference'|'multifactor'};
   last_fault?:Row|null;
   orders:Row[]; fills:Row[]; decisions:Row[];
   history:{timestamp:string;price:string;equity:string}[];

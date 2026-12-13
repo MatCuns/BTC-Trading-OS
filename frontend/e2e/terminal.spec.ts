@@ -83,3 +83,16 @@ test('news timeline shows one original with expandable coverage', async ({page})
   await expect(page.getByText(/News · duplicate or linked coverage.*BTC relevance/)).toBeVisible();
   await expect(page.getByText('Second coverage', {exact: true})).toBeVisible();
 });
+
+test('multifactor controls and paired estimates stay distinct from actual fills',async({page})=>{
+  await page.route('/api/paper/decisions**',route=>route.fulfill({json:{
+    rows:[],truncated:false,comparison:{samples:20,different:8,intervals:19,segments:1,raw_target:{net_bp:-5.2},candidate:{net_bp:3.4},reasons:{insufficient_agreement:8,confirmed:12}}
+  }}));
+  await page.goto('/');
+  await page.getByRole('button',{name:'System',exact:true}).click();
+  const panel=page.getByRole('region',{name:'PAPER paired targets'});
+  await expect(panel).toContainText('insufficient agreement 8');
+  await expect(panel).toContainText('3.40 bp');
+  await expect(panel).toContainText('-5.20 bp');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
+});
