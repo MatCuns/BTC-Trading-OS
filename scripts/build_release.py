@@ -25,7 +25,7 @@ root = Path(__file__).resolve().parents[1]
 output = root / "release"
 output.mkdir(exist_ok=True)
 version = (
-    "v0.3.0-live-gated"
+    "v0.3.1-live-gated"
     if args.r3_final
     else "v0.2.0-r2-final-rc1"
     if args.r2_final_rc
