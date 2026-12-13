@@ -60,7 +60,7 @@ Qwen3 1.7B **Q4_K_M** sulla GTX 1050 Ti da 4 GB. Il candidato riusa la configura
 - **Prova mirata del prompt aggiornato.** Qwen3 Q4_K_M su Ollama 0.9.6, Linux/CPU, ha restituito JSON valido e citazioni letterali in tre casi sintetici. Meteo locale e menzione incidentale di Bitcoin hanno dato `unrelated` con rilevanza 0. La decisione sui tassi con un effetto sulla liquidità ha dato `cross_asset` con rilevanza 0,6 e direzione `uncertain`.
 - **Primo collaudo sullo Xeon.** La timeline del candidato PAPER ha mostrato quattro estrazioni `uncertain` valide e un documento in quarantena. Una richiesta Ollama separata con gli stessi parametri ha mostrato `100% GPU`, contesto 2048 e dimensione riportata 1,5 GB. Restano da misurare latenza e risorse della coda PAPER nel tempo.
 
-## Prossimi passi della fase R2
+## Piano storico della fase R2
 
 Il lavoro di completamento parte da `426b311`, verificato nel [run di main](https://github.com/MatCuns/BTC-Trading-OS/actions/runs/47636575141). Aggiunge score condizionali dei factor, copertura ponderata, calendario e dati primari aggiuntivi, raggruppamento conservativo senza link, valutazione priced-in automatica e coorti analytics a partire dagli score disponibili all'ingresso.
 

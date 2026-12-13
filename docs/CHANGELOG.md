@@ -2,6 +2,9 @@
 
 ## R3.1 · v0.3.1-live-gated
 
+- Prompt Qwen con esempi di domanda e offerta, negazioni e movimenti già avvenuti. Ogni nuova estrazione registra la versione del prompt. La timeline spiega l’esito di selezione per News.
+- La creazione dello ZIP controlla integrità, manifest, launcher e asset compilati prima della pubblicazione.
+
 - Diagnostica della strategia PAPER, valori e soglie per decisione, archivio con replay indicativo delle vecchie decisioni, analisi su intervalli coerenti e conteggi dei rientri. Lo spegnimento della strategia cancella anche eventuali aperture automatiche pendenti. Le riduzioni e gli ordini manuali restano separati.
 - Scarto delle quotazioni fuori sequenza, riconnessioni osservabili, errori di persistenza con fase e SQLSTATE, identificazione del processo Windows e del worker prima dello stop.
 - Installazione affiancata con configurazione FRED facoltativa. Date di rilascio FRED, feed BLS CPI e occupazione alternativi, motivi di esclusione News e diagnostica estrazioni. Il parser legge anche il contenuto Atom dei comunicati BLS. La curva Analytics mostra le interruzioni tra minuti mancanti.

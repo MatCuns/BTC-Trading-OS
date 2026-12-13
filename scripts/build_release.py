@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import re
 import subprocess
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -59,6 +60,29 @@ with ZipFile(name, "w", ZIP_DEFLATED) as archive:
     for path in compiled.rglob("*"):
         if path.is_file():
             archive.write(path, "BTC-Quant-OS/" + str(path.relative_to(root)))
+if args.r3_final:
+    with ZipFile(name) as packaged:
+        prefix = "BTC-Quant-OS/"
+        members = set(packaged.namelist())
+        required = {
+            "START_PAPER.bat",
+            "STOP_PAPER.bat",
+            "UPGRADE_R3.bat",
+            "scripts/upgrade_r3.ps1",
+            "src/btc_os/paper_history.py",
+            "frontend/dist/index.html",
+        }
+        if packaged.testzip() or any(prefix + item not in members for item in required):
+            raise SystemExit("R3 archive is damaged or incomplete.")
+        if prefix + ".env" in members or len(members) != len(packaged.namelist()):
+            raise SystemExit("Unexpected local config or duplicate entries in archive.")
+        index = packaged.read(prefix + "frontend/dist/index.html").decode()
+        assets = re.findall(r'"/(assets/[^"]+)"', index)
+        if not assets or any(prefix + "frontend/dist/" + asset not in members for asset in assets):
+            raise SystemExit("The compiled UI references a missing asset.")
+        if json.loads(packaged.read(prefix + "release-manifest.json")) != manifest:
+            raise SystemExit("R3 manifest mismatch.")
+        print(f"Verified R3 archive contents and compiled UI for {manifest['sha']}")
 digest = hashlib.sha256(name.read_bytes()).hexdigest()
 (name.with_suffix(".zip.sha256")).write_text(f"{digest}  {name.name}\n")
 print(f"Created {name.name} ({name.stat().st_size} bytes); SHA-256 {digest}")

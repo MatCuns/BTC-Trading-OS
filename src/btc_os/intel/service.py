@@ -44,6 +44,7 @@ from btc_os.intel.sources import (
     MODEL,
     OLLAMA_URL,
     PRESS_NEWS_HOSTS,
+    PROMPT_ID,
     RSS_FEEDS,
     Feed,
     HealthTracker,
@@ -320,7 +321,7 @@ class Intelligence:
                             document=doc,
                             processed_at=now(),
                             expires_at=stamp,
-                            model_version=self.model_identity,
+                            model_version=f"{self.model_identity}/prompt-{PROMPT_ID}",
                             status="quarantine",
                             reason=category,
                         )
@@ -331,7 +332,7 @@ class Intelligence:
                             processed_at=now(),
                             expires_at=(doc.published_at or doc.first_seen_at)
                             + timedelta(hours=24),
-                            model_version=self.model_identity,
+                            model_version=f"{self.model_identity}/prompt-{PROMPT_ID}",
                             status="valid",
                             extraction=item,
                         )

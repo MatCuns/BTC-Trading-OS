@@ -8,7 +8,7 @@ Registro della copertura prevista per R2 Intelligence e per il sistema finale. L
 
 La timeline mostra il giudizio estratto e, per i 60 eventi recenti esaminati, l'esito della selezione per News con rilevanza e affidabilità. Un articolo può avere una direzione ma essere escluso dal calcolo. Le ragioni aggregate in News evidence descrivono il primo filtro che ha scartato ciascun evento. Il contributo al fattore può anche annullarsi fra direzioni opposte.
 
-`python scripts/check_direction.py` confronta su un'istanza Ollama locale dedicata due prompt sugli stessi dieci testi sintetici. Il campo eligible applica solo i criteri di contenuto. Tempi, duplicati e provenienza sono verificati nel motore. I risultati sono diagnostici e non misurano il rendimento.
+`python scripts/check_direction.py` confronta su un'istanza Ollama locale dedicata due prompt sugli stessi dieci testi sintetici. Il campo eligible applica solo i criteri di contenuto. Tempi, duplicati e provenienza sono verificati nel motore. Il limite locale del test su CPU è di 185 secondi per richiesta. Il timeout del servizio rimane 42 secondi. I risultati sono diagnostici e non misurano il rendimento. Il campo model_version dei nuovi eventi registra anche il prefisso SHA-256 del prompt per distinguere i campioni senza modificare lo storico.
 
 ## Cosa legge il candidato R2
 

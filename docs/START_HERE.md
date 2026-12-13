@@ -43,7 +43,7 @@ Il report scrive un campione ogni cinque minuti in `.runtime/r2-observations-red
 
 Se l'avvio fallisce, ferma il candidato con `STOP_PAPER.bat` e leggi la diagnostica. Per tornare a R2-Replay, usa il dump pre-aggiornamento e segui la [procedura di rollback su un database isolato](OPERATIONS.md#rollback-da-r2-final-rc-a-r2-replay).
 
-## Prima installazione su un altro PC
+## Prima installazione stabile R1 su un altro PC
 
 **Sul server Windows: scarica ed estrai [lo ZIP della release PAPER](https://github.com/MatCuns/BTC-Trading-OS/releases/tag/v0.1.0-paper), poi fai doppio clic su `START_PAPER.bat`.**
 

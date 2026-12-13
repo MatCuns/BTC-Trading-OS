@@ -1,6 +1,7 @@
 """Small paired grounding check on a dedicated local Ollama worker, no orders or DB."""
 
 import asyncio
+import hashlib
 import json
 from time import perf_counter
 
@@ -33,10 +34,15 @@ async def main() -> None:
                 :: 1 if index % 2 == 0 else -1
             ]:
                 start = perf_counter()
-                row = {"case": index, "prompt": name, "expected": expected}
+                row = {
+                    "case": index,
+                    "prompt": name,
+                    "expected": expected,
+                    "prompt_id": hashlib.sha256(prompt.encode()).hexdigest()[:12],
+                }
                 try:
                     event, _ = await extract(
-                        client, title, excerpt, prompt=prompt, timeout_seconds=120, threads=2
+                        client, title, excerpt, prompt=prompt, timeout_seconds=185, threads=2
                     )
                     sign = {"bullish": 1, "bearish": -1}.get(event.directional_implication, 0)
                     row.update(
