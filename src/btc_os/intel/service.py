@@ -1154,6 +1154,9 @@ class Intelligence:
                 else "disabled",
             },
             "reference_samples": len(self.local_strategy.prices),
+            "reference_audit": dict(self.local_strategy.audit)
+            if self.local_strategy.prices
+            else {},
         }
         event_context = shadow.get("event")
         if quote and event_context and event_context["priced_in_score"] is not None:

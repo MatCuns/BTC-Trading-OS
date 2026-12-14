@@ -93,12 +93,41 @@ def create_app(
     async def write_guard(
         request: Request, x_btc_os: Annotated[str | None, Header()] = None
     ) -> None:
+        if Path(".runtime/demo.lock").exists():
+            raise HTTPException(409, "OKX DEMO session. PAPER controls locked.")
         origin = request.headers.get("origin")
         if x_btc_os != "paper-terminal" or (
             origin
             and origin not in {f"http://127.0.0.1:{config.port}", f"http://localhost:{config.port}"}
         ):
             raise HTTPException(403, "Local PAPER terminal header/origin required")
+
+    @app.get("/demo")
+    async def demo_page() -> FileResponse:
+        return FileResponse(
+            Path(__file__).with_name("demo.html"),
+            headers={
+                "Cache-Control": "no-store",
+                "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
+            },
+        )
+
+    @app.get("/demo.js")
+    async def demo_js() -> FileResponse:
+        return FileResponse(
+            Path(__file__).with_name("demo.js"),
+            media_type="text/javascript",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @app.get("/api/demo/status")
+    async def demo_status() -> FileResponse:
+        path = Path(".runtime/demo-status.json")
+        if not path.is_file():
+            raise HTTPException(404, "No DEMO session")
+        return FileResponse(
+            path, media_type="application/json", headers={"Cache-Control": "no-store"}
+        )
 
     @app.get("/api/health")
     async def health() -> dict[str, Any]:

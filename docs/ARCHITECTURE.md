@@ -1,5 +1,13 @@
 # Architettura — INTERNAL_PAPER e R2 Intelligence
 
+## R3.3 • Esecuzione DEMO isolata
+
+Il processo demo_runner acquisisce dal server di loopback la quotazione pubblica e lo snapshot persistito. Verifica versione, sorgente, freschezza, riconciliazione e blocco PAPER. Applica mf1 alla posizione DEMO con il target grezzo della Reference in Intelligence. Registra anche il target ricalcolato senza News sugli stessi input. L'LLM non riceve le chiavi. Il browser legge una proiezione locale del runner in /demo e non dispone di comandi DEMO.
+
+L'ID d'ingresso deriva da strumento DEMO e istante dello score. Il journal PostgreSQL separato registra ogni intento prima dell'invio. REST verifica ordine, posizione e stop anche dopo una disconnessione. Il WebSocket privato accelera la verifica. Nessun incremento a parità di lato e chiusura prima di invertire. Le aperture FOK e le riduzioni IOC non lasciano limiti da riprezzare. Le modifiche di esposizione usano riduzioni e nuovi intenti dopo la riconciliazione. Uno stop mancante blocca gli ingressi e avvia la riduzione della posizione riconciliata. Una rete assente può ritardare la riduzione.
+
+La dimensione usa l'equity USD DEMO e il valore del contratto DEMO. Target massimo 0,25×, stop a circa 1% dal limite arrotondato al tick e ipotesi di vantaggio lordo 30 bp per il controllo costi. Restano i limiti indipendenti di rischio e la soglia settimanale pari al minore fra due limiti giornalieri e il 10%. Una divergenza dei prezzi superiore a 50 bp blocca gli ingressi. I parametri sono ipotesi da collaudare.
+
 ## R3.2 • Politica sperimentale mf1
 
 Il motore mantiene il trend a 10/60 campioni della Reference. A ogni decisione rilegge l'ultimo snapshot Intelligence salvato per lo stesso strumento, vecchio al massimo 90 secondi. Ricalcola i pesi con i fattori disponibili, già osservati e ancora validi. Un segnale direzionale deve avere osservazioni e qualità positiva. Un campione incompleto, duplicato, futuro, scaduto o di altro strumento non autorizza ingressi. Il ciclo non attende rete o LLM.

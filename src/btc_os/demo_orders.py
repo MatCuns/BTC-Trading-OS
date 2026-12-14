@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import json
+from collections.abc import Callable
 from decimal import Decimal
 from typing import Any, Literal
 
@@ -78,6 +79,8 @@ class DemoOrders:
             update={"max_leverage": min(settings.max_leverage, Decimal(1))}
         )
         self.instrument_id: str | None = None
+        self.position_details: dict[str, str] = {}
+        self.before_send: Callable[[DemoIntent], None] | None = None
 
     async def account(self, instrument: str) -> str:
         account = one(await self.adapter.request("GET", "/api/v5/account/config"))
@@ -138,7 +141,11 @@ class DemoOrders:
         params: dict[str, str],
     ) -> dict[str, Any]:
         response = await self.client.get(
-            self.adapter.base_url + path, params=params, timeout=5, follow_redirects=False
+            self.adapter.base_url + path,
+            params=params,
+            headers={"x-simulated-trading": "1"},
+            timeout=5,
+            follow_redirects=False,
         )
         response.raise_for_status()
         payload = response.json()
@@ -152,7 +159,17 @@ class DemoOrders:
         if not any(item.get("instId") == name and item.get("state") == "live" for item in private):
             raise DemoOrderRejected("instrument_not_available_to_demo_account")
         public = rows(await self.public("/api/v5/public/instruments", params))
-        return discover(public, name).model_copy(update={"environment_id": "OKX_DEMO"})
+        instrument = discover(public, name).model_copy(update={"environment_id": "OKX_DEMO"})
+        private_row = one({"data": [i for i in private if i.get("instId") == name]})
+        for key in ("ctVal", "lotSz", "minSz", "tickSz", "ctMult"):
+            if private_row.get(key) and decimal(private_row[key]) != decimal(
+                instrument.metadata.get(key) or 1
+            ):
+                raise DemoOrderRejected("instrument_units_mismatch")
+        for key in ("ctValCcy", "ctType", "settleCcy", "instFamily"):
+            if private_row.get(key) and private_row[key] != instrument.metadata.get(key):
+                raise DemoOrderRejected("instrument_identity_mismatch")
+        return instrument
 
     async def position(self, name: str) -> Decimal:
         result = rows(
@@ -166,6 +183,15 @@ class DemoOrders:
             for item in positions
         ):
             raise DemoOrderRejected("unexpected_demo_position_mode")
+        self.position_details = (
+            {
+                k: str(decimal(positions[0][k]))
+                for k in ("avgPx", "markPx", "upl", "lever", "margin", "liqPx")
+                if positions[0].get(k)
+            }
+            if positions
+            else {}
+        )
         return decimal(positions[0]["pos"]) if positions else Decimal(0)
 
     async def pending(self, name: str) -> list[dict[str, Any]]:
@@ -210,6 +236,10 @@ class DemoOrders:
         parent = self.ledger.record(client_id)
         if not parent or filled > decimal(parent["intent"]["quantity"]):
             raise DemoOrderRejected("fill_exceeds_known_order_size")
+        if order.get("side") and parent["intent"]["side"] != order["side"]:
+            raise DemoOrderRejected("unexpected_fill_side")
+        if state == "filled" and filled != decimal(parent["intent"]["quantity"]):
+            raise DemoOrderRejected("incomplete_terminal_fill")
         if filled < decimal(parent["observation"].get("filled", "0")):
             raise DemoOrderRejected("cumulative_fill_moved_backwards")
         observation = {
@@ -217,6 +247,9 @@ class DemoOrders:
             "avg_price": str(order.get("avgPx") or ""),
             "venue_order_id": str(order.get("ordId") or ""),
         }
+        for key in ("fee", "pnl"):
+            if order.get(key) not in ("", None):
+                observation[key] = str(decimal(order[key]))
         self.ledger.observe(client_id, str(state), observation)
         if stored["action"] == "cancel":
             complete = state in {"filled", "canceled", "mmp_canceled"}
@@ -234,7 +267,9 @@ class DemoOrders:
         ]
         stops = await self.active_stops(name)
         close_side = "sell" if position > 0 else "buy"
-        for parent in reversed(parents):
+        if len(stops) != 1:
+            return "exchange_stop_unverified"
+        for parent in parents[-1:]:
             expected_id = parent["client_id"] + "SL"
             if any(
                 row.get("algoClOrdId") == expected_id
@@ -266,6 +301,7 @@ class DemoOrders:
             "live_enabled": False,
             "instrument": instrument,
             "position": str(positions),
+            "position_details": self.position_details,
             "journal_position": str(journal_position),
             "position_reconciled": journal_position == positions,
             "pending": len(pending),
@@ -378,7 +414,7 @@ class DemoOrders:
         if not currency:
             raise DemoOrderRejected("settlement_equity_unavailable")
         equity = decimal(currency["eq"])
-        available = decimal(currency["availEq"])
+        available = decimal(currency.get("availEq") or currency.get("availBal"))
         peak, day, week = self.ledger.risk_marks(equity)
         weekly_limit = min(Decimal("0.10"), self.settings.daily_loss * 2)
         if equity <= 0 or equity <= week * (1 - weekly_limit):
@@ -471,6 +507,8 @@ class DemoOrders:
                 )
             else:
                 close_side = "sell" if position > 0 else "buy"
+                if self.before_send and not report["position_reconciled"]:
+                    raise DemoOrderRejected("position_not_owned")
                 if not position or intent.side != close_side or intent.quantity > abs(position):
                     raise DemoOrderRejected("reduce_only_must_decrease_observed_position")
                 if (
@@ -483,6 +521,8 @@ class DemoOrders:
                 )
             if (now() - quote.timestamp).total_seconds() > self.settings.stale_seconds:
                 raise DemoOrderRejected("market_quote_aged_during_preflight")
+        if self.before_send:
+            self.before_send(intent)
         self.ledger.reserve(intent.client_id, intent.model_dump(mode="json"))
         rejection = None
         try:
@@ -509,6 +549,10 @@ class DemoOrders:
         ):
             self.ledger.observe(intent.client_id, "rejected", {"venue_code": rejection["sCode"]})
             return self.public_record(intent.client_id)
+        if rejection and str(rejection.get("sCode", "")).isdecimal():
+            self.ledger.observe(
+                intent.client_id, "unknown", {"venue_code": str(rejection["sCode"])[:6]}
+            )
         current = self.ledger.record(intent.client_id)
         if current:
             await self.update_order(name, current)

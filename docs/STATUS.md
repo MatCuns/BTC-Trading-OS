@@ -1,5 +1,9 @@
 # Stato del progetto
 
+## R3.3 • 14 dicembre 2026
+
+Partenza da [R3.2](https://github.com/MatCuns/BTC-Trading-OS/commit/6007df21c410e7b6bb81ced5b32659faaa8c7806). Implementati runner OKX DEMO, monitor, journal e [avvio Windows](START_HERE.md). Verificati localmente PostgreSQL, API simulate, dashboard desktop e mobile e i due cataloghi pubblici EEA. Restano da verificare sullo Xeon chiave, permessi, ciclo ordini e stop sul conto DEMO, 30 ore e settimana successiva. LIVE disabilitato.
+
 ## R3.2 • 13 dicembre 2026
 
 Il profilo di prova seleziona la strategia multifattoriale PAPER e conserva la Reference come termine di confronto. L'avvio resta bloccato fino all'attivazione esplicita nella UI. Il test combinato include Intelligence, disponibilità delle fonti, stime su target appaiati e contabilità PAPER. Il monitor non invia ordini. Restano aperti il collaudo sullo Xeon, la qualità fuori campione e la verifica indipendente su conto OKX DEMO. LIVE disabilitato. [Procedura](START_HERE.md).

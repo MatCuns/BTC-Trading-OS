@@ -163,6 +163,9 @@ class OkxDemoAdapter:
     ) -> dict[str, Any]:
         allowed = {
             ("GET", "/api/v5/account/config"),
+            ("GET", "/api/v5/account/trade-fee"),
+            ("GET", "/api/v5/account/leverage-info"),
+            ("POST", "/api/v5/trade/cancel-algos"),
             ("GET", "/api/v5/account/instruments"),
             ("GET", "/api/v5/account/balance"),
             ("GET", "/api/v5/account/positions"),
@@ -176,7 +179,13 @@ class OkxDemoAdapter:
         if (method, path) not in allowed or (self.read_only and method != "GET"):
             raise PermissionError("Unsupported demo operation")
         stamp = datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-        body = json.dumps(data, separators=(",", ":")) if data and method == "POST" else ""
+        if path == "/api/v5/trade/cancel-algos" and (not data or set(data) != {"instId", "algoId"}):
+            raise PermissionError("Expected one DEMO stop")
+        body = (
+            json.dumps([data] if path.endswith("/cancel-algos") else data, separators=(",", ":"))
+            if data and method == "POST"
+            else ""
+        )
         query = "?" + urlencode(data) if data and method == "GET" else ""
         signature = self.sign(stamp + method + path + query + body)
         response = await self.client.request(

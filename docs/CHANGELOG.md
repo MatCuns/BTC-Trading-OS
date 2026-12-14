@@ -1,5 +1,11 @@
 # Changelog
 
+## R3.3 · v0.3.3-live-gated
+
+- Avvio Windows di un forward test multifattoriale con ordini OKX DEMO, journal PostgreSQL dedicato, canale privato, stop e riconciliazione. Nessun invio LIVE.
+- Contratti distinti per feed e simulatore EEA, quantità normalizzate in BTC, controllo di divergenza prezzi.
+- Dashboard /demo, attribuzione News, monitor di 30 ore, prosecuzione condizionata e arresto controllato.
+
 ## R3.2 · v0.3.2-live-gated
 
 - Profilo di aggiornamento automatico e strategia multifattoriale PAPER attivabile nella dashboard. Ordini automatici spenti all'avvio.
