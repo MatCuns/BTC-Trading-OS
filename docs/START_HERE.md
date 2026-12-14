@@ -1,5 +1,17 @@
 # Matteo: inizia da qui
 
+## R3.3 • Ordini automatici su OKX DEMO
+
+1. Prepara un conto **Trading demo EEA dedicato** con saldo USD simulato, modalità Futures, posizioni nette, margine isolato e leva 1× sul contratto DEMO **BTC-USD_UM_XPERP-310328**. Parti senza altre posizioni, ordini o stop. Usa una chiave DEMO nuova con Leggi e Trading, senza prelievi. Revoca le credenziali esposte. Il programma lascia invariate le impostazioni del conto.
+2. Sulla vecchia istanza disattiva la strategia, verifica di essere flat senza ordini pendenti e blocca PAPER. Ferma eventuali watchdog e avvii pianificati, poi usa il vecchio STOP_PAPER.bat. Conserva cartella e backup. Lascia attivi PostgreSQL, Ollama e il modello qwen3:1.7b. Servono Windows x64, Python 3.12 e Internet.
+3. Estrai lo [ZIP compilato R3.3](https://github.com/MatCuns/BTC-Trading-OS/releases/tag/v0.3.3-live-gated) verificato in una **nuova cartella**. Apri **START_DEMO_30H.bat** come utente normale. Il BAT importa la configurazione precedente e avvia il servizio dati bloccato. Non servono Node o modifiche manuali al file .env.
+4. Al primo avvio puoi inserire una nuova chiave FRED. Invio mantiene quella locale se presente. La password locale di postgres serve una volta per il database separato. Inserisci API key, secret e passphrase DEMO nella console. Dopo l'ultimo campo il runner può inviare ordini simulati automaticamente. Mantieni PAPER bloccato. Non avviare anche TEST_PAPER_30H.
+5. Segui [il conto DEMO](http://127.0.0.1:8765/demo) e confrontalo con Trading demo in OKX. Il terminale principale conserva le sue cifre PAPER separate. Il primo segnale richiede 60 campioni validi, circa un'ora da un avvio a freddo. La strategia può restare flat. Non forzare operazioni per superare la prova.
+6. Lascia il PC acceso, senza sospensione e con la console aperta. I report sono nella cartella della release sotto `.runtime\demo\<sessione>`. A 30 ore leggi `30h.zip`. Solo PASS consente altri sette giorni di ingressi automatici. A 198 ore trovi `30h_plus_7d.zip`. Con FAIL o INCOMPLETE e alla fine dei sette giorni restano monitoraggio e gestione delle uscite. LIVE resta escluso.
+7. Per terminare usa **STOP_DEMO.bat** e aspetta **STOPPED_FLAT**. Controlla il conto DEMO, poi ferma il servizio dati con STOP_PAPER.bat. Se la console è caduta verifica subito le protezioni su OKX DEMO e segui [recupero e criteri](OPERATIONS.md). Condividi solo lo ZIP dei risultati dopo aver verificato i dati simulati.
+
+Le istruzioni da R3.2 in giù riguardano le versioni storiche.
+
 ## R3.2 • Un solo collaudo PAPER da R3.0 o R3.1
 
 1. Scarica lo [ZIP compilato e il checksum](https://github.com/MatCuns/BTC-Trading-OS/releases/tag/v0.3.2-live-gated). Estrai in una cartella nuova, per esempio `C:\BTC-Quant-OS-R32`. Node non serve.

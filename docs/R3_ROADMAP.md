@@ -1,5 +1,9 @@
 # R3 Operations
 
+## R3.3 • Un collaudo continuo sul conto DEMO
+
+Seguire [START_HERE](START_HERE.md). Dopo 30 ore verificare copertura e anomalie. Con PASS la stessa sessione prosegue per sette giorni di ingressi DEMO. Confrontare decisioni, eseguiti, uscite, differenze di prezzo, drawdown e costi. Separare i minuti in cui News contribuisce da quelli in cui cambia il target. Una prova con pochi episodi resta inconclusiva per la strategia. L'eventuale lavoro su LIVE richiede una decisione distinta di Matteo, verifiche del prodotto e un percorso di esecuzione separato.
+
 ## R3.2 • Collaudo appaiato
 
 Eseguire una finestra combinata con feed e Intelligence attivi. Controllare motivi di astensione, contributi News, dati mancanti, disconnessioni, costi e differenze fra target sugli stessi minuti. Un campione senza posizioni o con troppe interruzioni è inconclusivo per la strategia. Ripetere fuori campione prima di giudicare i parametri. Il ciclo di ordini OKX DEMO resta separato. [Avvio](START_HERE.md).

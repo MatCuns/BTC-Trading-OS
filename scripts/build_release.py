@@ -26,7 +26,7 @@ root = Path(__file__).resolve().parents[1]
 output = root / "release"
 output.mkdir(exist_ok=True)
 version = (
-    "v0.3.2-live-gated"
+    "v0.3.3-live-gated"
     if args.r3_final
     else "v0.2.0-r2-final-rc1"
     if args.r2_final_rc
@@ -66,6 +66,12 @@ if args.r3_final:
         members = set(packaged.namelist())
         required = {
             "START_PAPER.bat",
+            "START_DEMO_30H.bat",
+            "STOP_DEMO.bat",
+            "scripts/start_demo.ps1",
+            "src/btc_os/demo_runner.py",
+            "src/btc_os/demo.html",
+            "src/btc_os/demo.js",
             "STOP_PAPER.bat",
             "UPGRADE_R3.bat",
             "TEST_PAPER_30H.bat",

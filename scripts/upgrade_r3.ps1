@@ -3,6 +3,9 @@ param([string]$Previous = 'C:\BTC-Quant-OS-R3',[switch]$NoBrowser)
 if (-not $PSBoundParameters.ContainsKey('Previous') -and (Test-Path 'C:\BTC-Quant-OS-R31\.env') -and $script:RepoRoot -ne 'C:\BTC-Quant-OS-R31') {
     $Previous = 'C:\BTC-Quant-OS-R31'
 }
+if (-not $PSBoundParameters.ContainsKey('Previous') -and (Test-Path 'C:\BTC-Quant-OS-R32\.env') -and $script:RepoRoot -ne 'C:\BTC-Quant-OS-R32') {
+    $Previous = 'C:\BTC-Quant-OS-R32'
+}
 Write-Host "Previous PAPER folder: $Previous"
 $source = Join-Path $Previous '.env'
 $dest = Join-Path $script:RepoRoot '.env'
@@ -33,7 +36,7 @@ if (-not (Test-Path $dest)) {
         $text += "`r`n$setting=$($profileValues[$setting])"
     }
     $text += "`r`n"
-    Write-Host 'R3.2 trial: multifactor PAPER, Intelligence + Ollama. Automatic orders remain OFF.'
+    Write-Host 'R3.3 setup: multifactor PAPER, Intelligence + Ollama. Automatic orders remain OFF.'
     $key = Read-Host 'FRED key (hidden, Enter keeps existing configuration)' -AsSecureString
     try {
         if ($key.Length) {

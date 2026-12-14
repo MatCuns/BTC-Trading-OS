@@ -1,5 +1,22 @@
 # Procedura server — PAPER su Windows
 
+## R3.3 • Procedura DEMO e recupero
+
+L'avvio dedicato importa la prima configurazione disponibile in `C:\BTC-Quant-OS-R32`, poi R31, poi R3. La copia originale resta intatta. Per percorsi personalizzati usare `scripts\upgrade_r3.ps1 -Previous 'D:\percorso' -NoBrowser` prima di START_DEMO_30H. L'installazione richiede la porta 8765 e PostgreSQL locale. Il ruolo non amministrativo btc_forward_owner possiede il nuovo database btc_demo_forward. Conserva separatamente backup di questo database e `.runtime\demo-db.key` protetta dalle ACL. In caso di conflitto ripristina la chiave locale associata. L'avvio rifiuta di sovrascrivere un ruolo o database esistente. Non condividere mai la cartella di installazione, il file di configurazione o la chiave del database.
+
+La console richiede credenziali OKX a ogni avvio. Il servizio dati avviato dal BAT resta in INTERNAL_PAPER con kill inserito. Il runner acquisisce un lock PostgreSQL e blocca le scritture PAPER tramite `.runtime\demo.lock`. Usa esclusivamente il BAT di stop DEMO per chiedere la chiusura. Un flag `demo.stop` sopravvive alle interruzioni. La chiusura controllata cancella ordini di lavoro riconosciuti, riduce la posizione riconciliata e verifica l'assenza di stop residui. Se il portafoglio non torna o l'ordine è ignoto, controlla direttamente il conto DEMO. Il flag da solo non liquida nulla a processo spento.
+
+Dopo una caduta controlla ordini, stop e posizione in Trading demo. Per il solo rientro flat, esegui STOP_DEMO prima di riaprire START_DEMO_30H nella stessa cartella. Inserisci credenziali dello stesso conto. Un nuovo avvio ricontrolla il journal e avvia una nuova finestra di evidenza. Un POST incerto richiede riscontro con il suo ID originale. Il watchdog interno blocca le nuove entrate su errori, prova a riconnettere il canale privato e dopo 90 secondi di errore continuativo richiede la riduzione della posizione riconciliata quando l'API lo consente. Nessun riavvio autonomo dopo crash di Windows. Non cancellare i file di stato per aggirare blocchi.
+
+### Lettura del report
+
+La pagina si aggiorna ogni tre secondi. Il ciclo REST attende fino a dieci secondi fra le interrogazioni e può svegliarsi sugli eventi privati. Un intervallo oltre 45 secondi fra campioni invalida la continuità. Lo ZIP contiene summary.json ed events.jsonl con posizioni, equity USD, prezzi, ID ordini, decisioni, motivi di astensione e contatori delle fonti. I dati sono sensibili anche in demo. Il browser può essere chiuso. L'arresto normale aggiunge stopped.zip.
+
+- FAIL registra errori di esecuzione o di monitoraggio nella finestra. Controlla errors e l'orario degli eventi.
+- INCOMPLETE indica evidenze mancanti, guasti parziali o condizioni ancora irrisolte. Per PASS servono REST, WS privato con ordine proprio, DB, feed, ticker DEMO, leva e commissioni, strategia pronta, estrazione Ollama valida durante la prova, GPU intera osservata senza offload, News con contributo, apertura e chiusura eseguite e stop confermato. Una fonte degradata alla scadenza, una disconnessione WS, un buco nelle decisioni o un invio incerto impediscono PASS. Per FRED abilitata serve anche una lettura riuscita.
+- Le voci NOT_OBSERVED per stop scattato, fill parziali, cancellazioni, riconnessioni e cambi di decisione dovuti alle news restano visibili anche in caso di PASS. I fattori opzionali disabilitati sono elencati in inputs. La rilevazione della GPU è periodica. Non certifica ogni inferenza.
+- Il checkpoint a 198 ore copre la finestra cumulativa, con gli orari delle due fasi nel registro. La variazione di equity include anche eventuali interventi esterni. Le commissioni riportate per ordine possono essere parziali. Nessun risultato promuove automaticamente la strategia a LIVE.
+
 ## Profilo Windows R3.2
 
 In una nuova cartella `UPGRADE_R3.bat` cerca `C:\BTC-Quant-OS-R31\.env` e poi `C:\BTC-Quant-OS-R3\.env`. Per scegliere una fonte diversa specificare `-Previous` come sotto. Conserva connessione, percorsi, feed e limiti di rischio. Modifica solo la copia. Con un file già presente nella nuova cartella riprende la configurazione senza sovrascriverla. Verificare che variabili di processo Windows non prevalgano sui valori locali. Il profilo imposta

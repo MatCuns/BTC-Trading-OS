@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="it">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BTC Quant OS · OKX DEMO</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:30px 4%;max-width:1300px;background:#081118;color:#e3edf3;font:15px/1.5 system-ui}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+b,em,a{color:#56dfbf}header b{font-size:20px;letter-spacing:1px}em{font-style:normal;border:1px solid #236854;padding:4px 10px;border-radius:6px}
+h1{font-size:clamp(23px,4vw,36px);margin:18px 0 0}h2{font-size:16px;margin:0 0 15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));gap:14px;margin:18px 0}
+section{background:#0e1c26;border:1px solid #213641;padding:19px;border-radius:12px;min-width:0}
+label,small,summary{color:#99b2bf}strong{display:block;font:600 24px/1.6 ui-monospace,monospace;overflow-wrap:anywhere}progress{width:100%;height:13px;accent-color:#42d7b6}
+.item{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid #20323e;overflow-wrap:anywhere}.item span{text-align:right;font:14px/1.5 monospace}
+.warn{color:#ffc172}.danger{color:#ff8585}.good{color:#56dfbf}details{margin-top:13px}summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}footer{margin:24px 0;color:#a6bbc9}
+</style>
+<header><b>₿ &nbsp; BTC QUANT OS</b><em>OKX DEMO &nbsp;·&nbsp; LIVE DISABILITATO</em></header>
+<div class="row"><h1 id="state">Connessione…</h1><span id="time"></span></div>
+<p id="alert" class="danger" role="alert"></p>
+<section><div class="row"><b id="percent"></b><span id="verdict"></span></div><progress id="bar" max="100"></progress><small id="phase"></small></section>
+<div class="grid" id="metrics"></div>
+<div class="grid">
+<section><h2>Decisione multifattoriale</h2><div id="decision"></div></section>
+<section><h2>Stato del conto DEMO</h2><div id="venue"></div></section>
+<section><h2>Fonti · errori / chiamate</h2><div id="sources"></div></section>
+</div>
+<section><h2>Prove raccolte nella sessione</h2><div id="checks"></div>
+<details><summary>Ultimo ordine e costi registrati</summary><pre id="order"></pre></details>
+<details><summary>Parametri e fattori</summary><pre id="params"></pre></details>
+<details><summary>Diagnostica ed errori</summary><pre id="errors"></pre></details>
+</section>
+<footer>Per uscire apri <b>STOP_DEMO.bat</b> e attendi STOPPED_FLAT. Se il monitor si interrompe, controlla il conto su OKX DEMO. <a href="/" target="_blank" rel="noopener">Dati e Intelligence nel terminale PAPER</a></footer>
+<script src="/demo.js"></script>
+</html>

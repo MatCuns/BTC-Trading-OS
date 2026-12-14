@@ -17,7 +17,7 @@ from sqlalchemy import (
     select,
     text,
 )
-from sqlalchemy.engine import make_url
+from sqlalchemy.engine import Connection, make_url
 
 from btc_os.domain import now
 
@@ -61,6 +61,7 @@ class DemoLedger:
             or candidate.username == paper.username
         ):
             raise ValueError("DEMO requires a distinct local btc_demo_ database and role")
+        self.guard: Connection | None = None
         self.database = candidate.database
         self.engine = create_engine(
             candidate,
@@ -89,10 +90,22 @@ class DemoLedger:
                     with conn.begin():
                         conn.execute(text("CREATE SCHEMA IF NOT EXISTS okx_demo"))
                         metadata.create_all(conn)
+                self.guard = conn
                 yield
             finally:
+                self.guard = None
                 conn.execute(text("SELECT pg_advisory_unlock(82461331)"))
                 conn.commit()
+
+    def assert_lock(self) -> None:
+        conn = self.guard
+        if conn is None or not conn.scalar(
+            text(
+                "SELECT EXISTS (SELECT FROM pg_locks WHERE pid=pg_backend_pid() AND locktype='advisory' AND classid=0 AND objid=82461331 AND objsubid=1 AND granted)"
+            )
+        ):
+            raise RuntimeError("DEMO lock lost")
+        conn.commit()
 
     def bind(self, fingerprint: str, instrument: str) -> None:
         with self.engine.begin() as conn:

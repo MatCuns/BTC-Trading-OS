@@ -1,5 +1,16 @@
 # Compatibilità OKX EEA — R1
 
+## R3.3 • Verifica pubblica del 14 dicembre 2026
+
+Le richieste GET regionali allo stesso catalogo FUTURES mostrano due strumenti distinti. La query DEMO sul contratto del feed ha restituito 51001. Il parser ha letto i due strumenti e i rispettivi ticker senza credenziali.
+
+| Uso | ID | BTC per contratto | Lotto | Tick USD |
+| --- | --- | ---: | ---: | ---: |
+| Segnali pubblici | BTC-USD_UM_XPERP-310404 | 0,0001 | 1 | 0,1 |
+| Ordini e stop DEMO | BTC-USD_UM_XPERP-310328 | 1 | 0,0001 | 0,1 |
+
+La coppia di R3.3 è esplicita e limitata agli X-Perps lineari della famiglia BTC-USD_UM_XPERP. Il runner verifica i metadati DEMO. Scadenza, prezzi e liquidità possono differire. Nessun passaggio ad altri prodotti. Il client richiede Futures, modalità netta, leva isolata 1×, Read e Trade senza Withdraw. Controlla account/leverage-info e account/trade-fee. Usa il maggiore tra la stima taker locale e i tassi assoluti rilevati. Il percorso trade/cancel-algos accetta una sola protezione nota dopo la conferma di posizione nulla. Le chiamate REST DEMO, inclusi i dati pubblici di esecuzione, impostano x-simulated-trading a 1. [Documentazione EEA](https://my.okx.com/docs-v5/en/). Le verifiche pubbliche non provano il supporto sul singolo conto.
+
 ## Sonda R3.1
 
 La sonda in sola lettura consulta il [catalogo regionale del conto](https://my.okx.com/docs-v5/en/#trading-account-rest-api-get-instruments) con `GET /api/v5/account/instruments?instType=FUTURES`. Confronta esattamente l'ID richiesto prima di interrogare posizioni e ordini. Se manca restituisce errore, elenca fino a otto X-Perps BTC visibili in stato live sul conto simulato e si arresta. Questo rende diagnosticabile la differenza di scadenza associata a 51001. Nessuna autorizzazione al trading è dedotta dal catalogo.
