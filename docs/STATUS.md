@@ -1,5 +1,9 @@
 # Stato del progetto
 
+## R3.4 • 18 dicembre 2026
+
+Base [R3.3](https://github.com/MatCuns/BTC-Trading-OS/commit/74e3698bdfbfe44982deb930b7ece849bb98d071). [START.bat](START_HERE.md) gestisce setup, aggiornamento e accesso grafico OKX DEMO. Suite locale con PostgreSQL isolato e avvio simulato. Le prove native della finestra sono nella CI Windows. Restano da verificare sullo Xeon il desktop remoto, le credenziali, gli ordini DEMO e i report a 30 e 198 ore. LIVE disabilitato.
+
 ## R3.3 • 14 dicembre 2026
 
 Partenza da [R3.2](https://github.com/MatCuns/BTC-Trading-OS/commit/6007df21c410e7b6bb81ced5b32659faaa8c7806). Implementati runner OKX DEMO, monitor, journal e [avvio Windows](START_HERE.md). Verificati localmente PostgreSQL, API simulate, dashboard desktop e mobile e i due cataloghi pubblici EEA. Restano da verificare sullo Xeon chiave, permessi, ciclo ordini e stop sul conto DEMO, 30 ore e settimana successiva. LIVE disabilitato.

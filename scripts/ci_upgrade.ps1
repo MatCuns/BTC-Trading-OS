@@ -28,3 +28,34 @@ $state = Invoke-RestMethod 'http://127.0.0.1:8765/api/state' -TimeoutSec 5
 if ($state.reference.strategy -ne 'multifactor' -or $state.account.strategy_enabled -or -not $state.account.kill_switch -or $state.live_enabled) { throw 'Unexpected trial startup state' }
 & '.\.venv\Scripts\python.exe' 'scripts\paper_trial.py' --once
 if ($LASTEXITCODE -ne 0 -or -not (Get-ChildItem 'PAPER_trial_*.zip')) { throw 'Trial report missing' }
+
+# Check the installed fast path without any OKX credentials or account traffic.
+. "$PSScriptRoot\common.ps1"
+if ((Get-DemoSetup -Root $old.FullName) -ne 'repair') { throw 'Partial config not detected' }
+if ((Get-DemoSetup -Previous $old.FullName) -ne 'resume') { throw 'Ready installation not detected' }
+$prior = Join-Path $old.FullName '.runtime'
+New-Item -ItemType Directory -Path $prior | Out-Null
+if ((Get-DemoSetup -Root $prior) -ne 'first') { throw 'First run missed' }
+if ((Get-DemoSetup -Root $prior -Previous $old.FullName) -ne 'upgrade') { throw 'Upgrade missed' }
+if (Find-PreviousInstall -Candidates @($script:RepoRoot)) { throw 'Self import' }
+if (Find-PreviousInstall -Candidates @((Join-Path $prior 'empty'))) { throw 'False upgrade' }
+if ((Find-PreviousInstall -Candidates @($old.FullName)) -ne $old.FullName) { throw 'Upgrade missed' }
+foreach ($flag in @('app.pid','demo.lock','demo.stop')) {
+    $file = Join-Path $prior $flag
+    'test' | Set-Content $file
+    $blocked = $false
+    try { Assert-PreviousStopped $old.FullName } catch { $blocked=$true }
+    if (-not $blocked) { throw "Did not reject $flag" }
+    Remove-Item $file
+}
+$script:Runtime = (New-Item -ItemType Directory -Path (Join-Path $old.FullName 'destination')).FullName
+$keyPath = Join-Path $prior 'demo-db.key'
+'fixture' | Set-Content $keyPath
+Copy-DemoDatabaseKey $old.FullName
+Copy-DemoDatabaseKey $old.FullName
+'different' | Set-Content $keyPath
+$blocked = $false
+try { Copy-DemoDatabaseKey $old.FullName } catch { $blocked=$true }
+if (-not $blocked -or (Get-Content (Join-Path $script:Runtime 'demo-db.key')) -ne 'fixture') { throw 'DEMO key conflict not preserved' }
+Invoke-Checked $script:Python @('-I','scripts\readiness.py','python')
+Invoke-Checked $script:Python @('-I','scripts\readiness.py','dashboard')

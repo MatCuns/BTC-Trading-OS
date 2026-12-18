@@ -1,11 +1,7 @@
-param([string]$Previous = 'C:\BTC-Quant-OS-R3',[switch]$NoBrowser)
+param([string]$Previous,[switch]$NoBrowser,[switch]$Demo)
 . "$PSScriptRoot\common.ps1"
-if (-not $PSBoundParameters.ContainsKey('Previous') -and (Test-Path 'C:\BTC-Quant-OS-R31\.env') -and $script:RepoRoot -ne 'C:\BTC-Quant-OS-R31') {
-    $Previous = 'C:\BTC-Quant-OS-R31'
-}
-if (-not $PSBoundParameters.ContainsKey('Previous') -and (Test-Path 'C:\BTC-Quant-OS-R32\.env') -and $script:RepoRoot -ne 'C:\BTC-Quant-OS-R32') {
-    $Previous = 'C:\BTC-Quant-OS-R32'
-}
+if (-not $Previous) { $Previous = Find-PreviousInstall }
+if (-not $Previous) { throw 'No previous configuration. Use START.bat for a fresh DEMO setup.' }
 Write-Host "Previous PAPER folder: $Previous"
 $source = Join-Path $Previous '.env'
 $dest = Join-Path $script:RepoRoot '.env'
@@ -18,6 +14,7 @@ if (Get-NetTCPConnection -LocalPort 8765 -State Listen -ErrorAction SilentlyCont
 if (Test-Path (Join-Path $Previous '.runtime\app.pid')) {
     throw 'Previous installation has a recorded process. Use its STOP_PAPER.bat first.'
 }
+Assert-PreviousStopped $Previous
 if (-not (Test-Path $dest)) {
     $text = [IO.File]::ReadAllText($source)
     if ($text -notmatch '(?im)^\s*BTC_DATABASE_URL\s*=') { throw 'Expected existing PAPER database configuration.' }
@@ -36,12 +33,13 @@ if (-not (Test-Path $dest)) {
         $text += "`r`n$setting=$($profileValues[$setting])"
     }
     $text += "`r`n"
-    Write-Host 'R3.3 setup: multifactor PAPER, Intelligence + Ollama. Automatic orders remain OFF.'
-    $key = Read-Host 'FRED key (hidden, Enter keeps existing configuration)' -AsSecureString
+    Write-Host 'Importing local data configuration. Keep PAPER locked.'
+    $value = $null
     try {
-        if ($key.Length) {
-            $value = [Net.NetworkCredential]::new('', $key).Password.Trim()
-            if ($value -cnotmatch '^[a-z0-9]{32}$') { throw 'Expected a 32-character FRED key.' }
+        if (-not $Demo -or $text -notmatch '(?im)^\s*(?:export[ \t]+)?BTC_INTEL_FRED_KEY[ \t]*=[ \t]*[^\s#]') {
+            $value = Read-FredKey
+        }
+        if ($value) {
             $text = $text -replace '(?im)^[ \t]*(?:export[ \t]+)?BTC_INTEL_FRED_KEY[ \t]*=.*$', ''
             $text += "`r`nBTC_INTEL_FRED_KEY=$value`r`n"
         }
@@ -49,13 +47,13 @@ if (-not (Test-Path $dest)) {
         $temp = Join-Path $script:Runtime ('config-' + [guid]::NewGuid().ToString('N') + '.tmp')
         [IO.File]::WriteAllText($temp,$text,[Text.UTF8Encoding]::new($false))
         Protect-LocalFile $temp
+        Copy-DemoDatabaseKey $Previous
         [IO.File]::Move($temp,$dest)
     } finally {
-        $key.Dispose()
         $value=$null
         $text=$null
         if ((Test-Path variable:temp) -and (Test-Path $temp)) { Remove-Item -LiteralPath $temp }
     }
 } else { Write-Host 'Resuming with existing local configuration.' }
-& "$PSScriptRoot\first_run.ps1" -NoBrowser:$NoBrowser
+& "$PSScriptRoot\first_run.ps1" -NoBrowser:$NoBrowser -Demo:$Demo
 if (-not $?) { throw 'Setup failed.' }

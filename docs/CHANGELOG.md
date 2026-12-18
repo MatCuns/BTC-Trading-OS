@@ -1,5 +1,11 @@
 # Changelog
 
+## R3.4 · v0.3.4-live-gated
+
+- START.bat unifica prima installazione, importazione e riavvio DEMO. START_DEMO_30H.bat resta un collegamento compatibile.
+- Tre campi locali con incolla, conteggio, visibilità a richiesta e annullamento prima di contattare OKX DEMO.
+- Riutilizzo dipendenze, UI e accesso al database DEMO. Blocco del doppio avvio e di importazioni con stop pendente. Nessuna modifica alla strategia, allo schema o agli ordini.
+
 ## R3.3 · v0.3.3-live-gated
 
 - Avvio Windows di un forward test multifattoriale con ordini OKX DEMO, journal PostgreSQL dedicato, canale privato, stop e riconciliazione. Nessun invio LIVE.

@@ -22,6 +22,7 @@ from sqlalchemy.engine import make_url
 from btc_os.brokers import DemoRequestRejected
 from btc_os.config import Settings
 from btc_os.demo_ledger import DemoLedger
+from btc_os.demo_login import dialog
 from btc_os.demo_orders import DemoIntent, DemoOrderRejected, DemoOrders, decimal, one
 from btc_os.demo_report import HOUR, Report
 from btc_os.demo_strategy import (
@@ -463,7 +464,10 @@ async def launch(settings: Settings, url: str, credentials: DemoCredentials) -> 
 
 def main() -> int:
     try:
-        require(sys.stdin.isatty() and sys.argv[1:] == ["--okx-demo"], "use_start_demo_bat")
+        require(
+            sys.stdin.isatty() and sys.argv[1:] in (["--okx-demo"], ["--okx-demo", "--gui"]),
+            "use_start_demo_bat",
+        )
         settings = Settings()
         require(
             settings.feed_mode == "okx"
@@ -484,9 +488,15 @@ def main() -> int:
             )
         )
         print("OKX DEMO only. Automatic simulated orders. STOP_DEMO.bat requests a protected exit.")
-        credentials = DemoCredentials.model_validate(
-            {k: getpass.getpass("DEMO " + k + ": ") for k in ("key", "secret", "passphrase")}
-        )
+        if "--gui" in sys.argv:
+            credentials = dialog(closing=(ROOT / "demo.stop").exists())
+            if credentials is None:
+                print("Accesso annullato. Nessuna connessione OKX DEMO da questo avvio.")
+                return 2
+        else:
+            credentials = DemoCredentials.model_validate(
+                {k: getpass.getpass("DEMO " + k + ": ") for k in ("key", "secret", "passphrase")}
+            )
         asyncio.run(launch(settings, url, credentials))
         return 0
     except KeyboardInterrupt:
