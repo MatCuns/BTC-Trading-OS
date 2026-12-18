@@ -1,3 +1,3 @@
 """BTC Quant OS. PAPER has no live execution route."""
 
-__version__ = "0.3.3"
+__version__ = "0.3.4"

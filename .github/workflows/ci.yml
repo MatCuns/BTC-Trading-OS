@@ -121,7 +121,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: r3-final-windows
-          path: 'release/*v0.3.3-live-gated.zip*'
+          path: 'release/*v0.3.4-live-gated.zip*'
           if-no-files-found: error
       - name: Publish R3 Windows ZIP and checksum
         uses: actions/github-script@v7
@@ -129,7 +129,7 @@ jobs:
           script: |
             const fs = require('fs');
             const {owner, repo} = context.repo;
-            const tag = 'v0.3.3-live-gated';
+            const tag = 'v0.3.4-live-gated';
             const zip = `BTC-Quant-OS-${tag}.zip`;
             let release;
             try {
@@ -142,8 +142,8 @@ jobs:
             } catch (e) {
               if (e.status !== 404) throw e;
               release = (await github.rest.repos.createRelease({owner, repo, tag_name: tag,
-                target_commitish: context.sha, name: 'BTC Quant OS · R3.3 OKX DEMO', draft: true,
-                body: 'Collaudo multifattoriale OKX DEMO R3.3 su Windows. PAPER resta la modalità predefinita. ' +
+                target_commitish: context.sha, name: 'BTC Quant OS · R3.4 OKX DEMO', draft: true,
+                body: 'Collaudo multifattoriale OKX DEMO R3.4 su Windows. START.bat apre la finestra DEMO. PAPER resta bloccato. ' +
                   'Il percorso OKX DEMO è locale e separato. LIVE è disabilitato. Verifica lo SHA-256 e segui ' +
                   `[START_HERE](https://github.com/${owner}/${repo}/blob/${context.sha}/docs/START_HERE.md).`
               })).data;

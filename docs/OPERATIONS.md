@@ -1,5 +1,15 @@
 # Procedura server — PAPER su Windows
 
+## R3.4 • START.bat
+
+Usa lo ZIP compilato e un account Windows normale con Python 3.12 x64 e Tcl/Tk. La cartella standard è `C:\BTC-Quant-OS-R34`. Se .env è già presente, START usa la configurazione locale. Senza .env cerca R33, R32, R31 e R3 nelle rispettive cartelle standard, in quest'ordine. Per percorsi personalizzati usa prima `scripts\upgrade_r3.ps1 -Previous 'D:\percorso' -NoBrowser -Demo`. Senza configurazione precedente parte il wizard per PostgreSQL locale. Usa due cartelle esistenti distinte per dati e backup.
+
+L'importazione conserva i parametri di rischio e la chiave FRED esistente, applica il profilo di prova e copia la chiave del database DEMO in .runtime con ACL locali. Se la vecchia cartella ha un PID, un lock di sessione o uno stop pendente, completa il recupero lì. Chiavi in conflitto bloccano la copia. I report rimangono nelle cartelle di origine. Un nuovo avvio inizia una nuova finestra di osservazione.
+
+Al riavvio le dipendenze installate e gli asset presenti vengono riutilizzati. Da sorgenti la prima compilazione richiede Node e npm. Con la distribuzione compilata la dashboard è inclusa. Un processo già avviato deve appartenere alla stessa installazione. Se manca Tcl/Tk aggiungilo modificando l'installazione di Python. Usa gli appunti della sessione Windows remota, verifica i conteggi e nascondi i valori prima di condividere lo schermo. Annulla lascia il servizio dati attivo e non annulla uno stop pendente.
+
+Per tornare a R3.3 completa STOP_DEMO e STOP_PAPER, verifica direttamente posizione e ordini DEMO e conserva i backup. Riparti dalla vecchia cartella con la chiave dello stesso database. Lo schema è invariato. Se il database DEMO è stato creato soltanto in R3.4, prima di riutilizzarlo ripristina la chiave corrispondente con accesso limitato al tuo utente e SYSTEM. Non avviare le due versioni insieme.
+
 ## R3.3 • Procedura DEMO e recupero
 
 L'avvio dedicato importa la prima configurazione disponibile in `C:\BTC-Quant-OS-R32`, poi R31, poi R3. La copia originale resta intatta. Per percorsi personalizzati usare `scripts\upgrade_r3.ps1 -Previous 'D:\percorso' -NoBrowser` prima di START_DEMO_30H. L'installazione richiede la porta 8765 e PostgreSQL locale. Il ruolo non amministrativo btc_forward_owner possiede il nuovo database btc_demo_forward. Conserva separatamente backup di questo database e `.runtime\demo-db.key` protetta dalle ACL. In caso di conflitto ripristina la chiave locale associata. L'avvio rifiuta di sovrascrivere un ruolo o database esistente. Non condividere mai la cartella di installazione, il file di configurazione o la chiave del database.

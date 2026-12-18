@@ -1,44 +1,54 @@
-param([switch]$NoBrowser)
+param([switch]$NoBrowser, [switch]$Demo)
 # Process-only execution policy is set by the launcher, never changed globally.
 . "$PSScriptRoot\common.ps1"
-Write-Host 'BTC QUANT OS | PAPER SETUP | No API keys or real orders' -ForegroundColor Cyan
+$launcher = if ($Demo) { 'START.bat' } else { 'START_PAPER.bat' }
+if ($Demo) {
+    Write-Host 'OKX DEMO | Initializing local data service. PAPER locked. OKX login follows setup.' -ForegroundColor Cyan
+} else { Write-Host 'BTC QUANT OS | PAPER SETUP | No real orders' -ForegroundColor Cyan }
 try {
     Protect-LocalFile $script:Runtime
     if (-not [Environment]::Is64BitOperatingSystem) { throw 'Windows x64 is required.' }
-    $basePython = $null
-    $py = Get-Command py -ErrorAction SilentlyContinue
-    if ($py) {
-        $value = & $py.Source -3.12 -c 'import sys; print(sys.executable)' 2>$null
-        if ($LASTEXITCODE -eq 0) { $basePython = [string]$value }
-    }
-    if (-not $basePython) {
-        $candidate = Get-Command python -ErrorAction SilentlyContinue
-        if ($candidate) {
-            $version = & $candidate.Source -c 'import sys; print(str(sys.version_info.major)+"."+str(sys.version_info.minor))' 2>$null
-            if ($version -eq '3.12') { $basePython = $candidate.Source }
+    if (-not (Test-Path $script:Python)) {
+        $basePython = $null
+        $py = Get-Command py -ErrorAction SilentlyContinue
+        if ($py) {
+            $value = & $py.Source -3.12 -c 'import sys; print(sys.executable)' 2>$null
+            if ($LASTEXITCODE -eq 0) { $basePython = [string]$value }
         }
+        if (-not $basePython) {
+            $candidate = Get-Command python -ErrorAction SilentlyContinue
+            if ($candidate) {
+                $version = & $candidate.Source -c 'import sys; print(str(sys.version_info.major)+"."+str(sys.version_info.minor))' 2>$null
+                if ($version -eq '3.12') { $basePython = $candidate.Source }
+            }
+        }
+        if (-not $basePython) {
+            Write-Host 'Step 1: install Python 3.12 x64 from https://www.python.org/downloads/windows/ (include the py launcher). Then reopen the same launcher.'
+            throw 'Python 3.12 not detected. No installation attempted.'
+        }
+        Invoke-Checked $basePython @('-m','venv','.venv')
     }
-    if (-not $basePython) {
-        Write-Host 'Step 1: install Python 3.12 x64 from https://www.python.org/downloads/windows/ (include the py launcher). Then reopen START_PAPER.bat.'
-        throw 'Python 3.12 not detected. No installation attempted.'
-    }
-    if (-not (Test-Path $script:Python)) { Invoke-Checked $basePython @('-m','venv','.venv') }
     Invoke-Checked $script:Python @('-c','import sys; assert sys.version_info[:2] == (3,12)')
-    Invoke-Checked $script:Python @('-m','pip','install','--disable-pip-version-check','-r','requirements/runtime.txt','-e','.')
+    & $script:Python -I scripts\readiness.py python
+    if ($LASTEXITCODE -ne 0) {
+        Invoke-Checked $script:Python @('-m','pip','install','--disable-pip-version-check','-r','requirements/runtime.txt','-e','.')
+    } else { Write-Host 'Python dependencies already installed.' }
     Save-Stage 'python-ready'
     $node = Get-Command node -ErrorAction SilentlyContinue
     $npm = Get-Command npm.cmd -ErrorAction SilentlyContinue
     # Release archives contain a compiled terminal. Node is needed only for source checkouts.
-    if ((Test-Path '.git') -or -not (Test-Path 'frontend\dist\index.html')) {
+    & $script:Python -I scripts\readiness.py dashboard
+    if ($LASTEXITCODE -ne 0) {
         if (-not $node -or -not $npm) {
-            Write-Host 'Step 2: install Node.js 22 LTS x64 from https://nodejs.org/en/download. Reopen START_PAPER.bat. Existing steps are preserved.'
+            Write-Host 'Step 2: compiled UI missing or outdated. Use the compiled release ZIP or install Node.js 22 x64 and reopen the same launcher.'
             throw 'Node/npm required to compile a source checkout.'
         }
         $major = [int]((& $node.Source --version).TrimStart('v').Split('.')[0])
         if ($major -lt 22) { throw 'Install Node.js 22 LTS or 24 LTS from https://nodejs.org/en/download, then rerun.' }
         Invoke-Checked $npm.Source @('ci','--prefix','frontend')
         Invoke-Checked $npm.Source @('run','build','--prefix','frontend')
-    }
+        Invoke-Checked $script:Python @('-I','scripts\readiness.py','built')
+    } else { Write-Host 'Dashboard ready.' }
     Save-Stage 'frontend-ready'
     if (-not (Test-Path '.env')) {
         $pg = Find-PgTool 'psql'
@@ -63,9 +73,12 @@ try {
         $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
         try {
             $plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
-            $modeInput = Read-Host 'Feed: okx (public live, no keys) or fixture (synthetic offline) [okx]'
-            $mode = if ($modeInput) { $modeInput.Trim().ToLower() } else { 'okx' }
-            if ($mode -notin @('okx','fixture')) { throw 'Choose okx or fixture.' }
+            $mode = 'okx'
+            if (-not $Demo) {
+                $modeInput = Read-Host 'Feed: okx (public live, no keys) or fixture (synthetic offline) [okx]'
+                $mode = if ($modeInput) { $modeInput.Trim().ToLower() } else { 'okx' }
+                if ($mode -notin @('okx','fixture')) { throw 'Choose okx or fixture.' }
+            }
             $payload = @{host=$hostName;port=$port;admin=$admin;database='btc_quant';password=$plain;data_root=$dataRoot;backup_root=$backupRoot;feed_mode=$mode} | ConvertTo-Json -Compress
             # Only stdin carries the password: no command line, history or transcript.
             $payload | & $script:Python -m btc_os.cli db-setup
@@ -75,6 +88,13 @@ try {
             $plain = $null; $payload = $null; $secure = $null
         }
         Protect-LocalFile (Join-Path $script:RepoRoot '.env')
+        if ($Demo) {
+            $fred = Read-FredKey
+            if ($fred) {
+                try { [IO.File]::AppendAllText((Join-Path $script:RepoRoot '.env'), "`r`nBTC_INTEL_FRED_KEY=$fred`r`n") }
+                finally { $fred=$null }
+            }
+        }
     } else {
         Write-Host 'Existing local .env preserved; resuming.'
         & $script:Python -m btc_os.cli smoke
@@ -93,6 +113,7 @@ try {
     & "$PSScriptRoot\verify_release.ps1"
     if (-not $NoBrowser) { Start-Process 'http://127.0.0.1:8765' }
     Save-Stage 'complete'
+    if ($Demo) { Write-Host 'Local service ready. Keep PAPER locked.' -ForegroundColor Green; return }
     Write-Host 'PAPER ready. Kill switch ON; strategy OFF. Read the feed label before unlocking PAPER.' -ForegroundColor Green
     if (Get-Command ollama -ErrorAction SilentlyContinue) {
         Write-Host 'Ollama detected. Use scripts\setup_ollama.ps1 -Pull -Benchmark to opt in to R2 model setup.'
@@ -101,6 +122,6 @@ try {
     }
 } catch {
     Write-Host $_.Exception.Message -ForegroundColor Red
-    Write-Host 'Resume by double-clicking START_PAPER.bat. Diagnostics: scripts\doctor.ps1. Never paste .env or database passwords into chat.'
+    Write-Host "Resume with $launcher. Diagnostics: scripts\doctor.ps1. Keep passwords local."
     exit 1
 }

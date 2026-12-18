@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Stage: R3.3 OKX DEMO" src="https://img.shields.io/badge/stage-R3.3_OKX_DEMO-4fe0b6?style=flat-square" />
+  <img alt="Stage: R3.4 OKX DEMO" src="https://img.shields.io/badge/stage-R3.4_OKX_DEMO-4fe0b6?style=flat-square" />
   <img alt="Platform target: Windows" src="https://img.shields.io/badge/platform-Windows-56c7ff?style=flat-square" />
   <img alt="Initial mode: PAPER" src="https://img.shields.io/badge/initial_mode-PAPER-4fe0b6?style=flat-square" />
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-a6b7d0?style=flat-square" /></a>
@@ -22,7 +22,7 @@
 
 The target: a Windows server that collects data around the clock, trades in a realistic internal paper environment, explains each decision and remains observable through a React dashboard. Local AI structures news and events; deterministic code owns orders, accounting and risk.
 
-> **Current stage — R3.3 OKX DEMO.** START_DEMO_30H.bat runs the multifactor strategy on a dedicated OKX demo account. PAPER stays locked. Read reports at 30 and 198 hours. Qwen3 1.7B Q4_K_M extracts claims locally. Xeon acceptance, strategy evaluation and DEMO eligibility remain open. LIVE is disabled. [Status and evidence](docs/STATUS.md)
+> **Current stage — R3.4 OKX DEMO.** START.bat runs the multifactor strategy on a dedicated OKX demo account. PAPER stays locked. Read reports at 30 and 198 hours. Qwen3 1.7B Q4_K_M extracts claims locally. Xeon acceptance, strategy evaluation and DEMO eligibility remain open. LIVE is disabled. [Status and evidence](docs/STATUS.md)
 
 ## The terminal we are building
 
@@ -69,7 +69,7 @@ R2 writes its suggested target and reasoning to the audit trail. The determinist
 | **R1 · Paper core** | Live public feed, internal broker, ledger, risk controls, first UI and guided Windows setup | Published as `v0.1.0-paper`; core checks passed on the Windows server |
 | **R2 · Intelligence** | Optional local AI, collectors, shadow scores, weekly market profiles and research views | Model selected; PAPER integration, news coverage and calibration open |
 | **R3 · Operations** | Anticipatory News in shadow, Windows recovery, isolated OKX DEMO orders and live-readiness gates | Software implemented · [Xeon acceptance and evidence](docs/R3_ROADMAP.md) |
-| **R3.3 · OKX DEMO** | Automated simulation on OKX, separate journal, private stream and two checkpoints | [Setup](docs/START_HERE.md) · Account validation pending |
+| **R3.4 · OKX DEMO** | Automated simulation on OKX, separate journal, private stream and two checkpoints | [Setup](docs/START_HERE.md) · Account validation pending |
 | **R3.2 · Combined PAPER trial** | Multifactor decisions, paired target estimates and a 30-hour monitor | [Upgrade](docs/START_HERE.md) · Xeon validation pending |
 | **R3.1 · PAPER audit** | Decision thresholds, time-windowed costs, provider diagnostics and guarded Windows upgrade | [Upgrade from R3.0](docs/START_HERE.md) · Xeon validation pending |
 
@@ -77,7 +77,7 @@ Development agents are authorized to implement, verify and merge their own reque
 
 ## Upgrade the R3.0 Windows installation
 
-[Download the R3.3 ZIP and checksum](https://github.com/MatCuns/BTC-Trading-OS/releases/tag/v0.3.3-live-gated). Follow [the upgrade instructions](docs/START_HERE.md) to stop the old instance safely and run **START_DEMO_30H.bat** from a new folder. The compiled UI is included. Keep API keys local.
+[Download the R3.4 ZIP and checksum](https://github.com/MatCuns/BTC-Trading-OS/releases/tag/v0.3.4-live-gated). Follow [the upgrade instructions](docs/START_HERE.md) to stop the old instance safely and run **START.bat** from a new folder. The compiled UI is included. Keep API keys local.
 
 ## Start the stable R1 PAPER build on a new Windows machine
 

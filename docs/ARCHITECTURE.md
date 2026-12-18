@@ -1,5 +1,11 @@
 # Architettura — INTERNAL_PAPER e R2 Intelligence
 
+## R3.4 • Avvio e accesso locale
+
+START.bat avvia PowerShell, che mantiene un lock esclusivo nella cartella per la durata del runner. La chiusura del processo libera il lock. Il journal mantiene il proprio lock PostgreSQL. Il profilo multifattoriale viene applicato all'albero dei processi di START. Il servizio locale deve essere riconciliato, con PAPER bloccato e LIVE disabilitato. Restano attive le verifiche di esposizione e del feed del runner.
+
+La finestra Tk vive nel processo demo_runner. Restituisce DemoCredentials in memoria solo con conferma esplicita. Annulla restituisce codice 2 senza avviare il client privato. La password dell'amministratore PostgreSQL serve al provisioning locale e resta separata dai tre campi. I file .env e demo-db.key contengono la configurazione dei servizi locali. Le credenziali OKX non vengono scritte in questi file, nel browser o nel report.
+
 ## R3.3 • Esecuzione DEMO isolata
 
 Il processo demo_runner acquisisce dal server di loopback la quotazione pubblica e lo snapshot persistito. Verifica versione, sorgente, freschezza, riconciliazione e blocco PAPER. Applica mf1 alla posizione DEMO con il target grezzo della Reference in Intelligence. Registra anche il target ricalcolato senza News sugli stessi input. L'LLM non riceve le chiavi. Il browser legge una proiezione locale del runner in /demo e non dispone di comandi DEMO.
